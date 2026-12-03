@@ -1,8 +1,14 @@
 # River Raid — Game Boy Port (GBDK-2020)
 
-A faithful Game Boy (`DMG`) port of Carol Shaw’s **River Raid** (Atari 2600, Activision, 1982) built with **GBDK-2020** in C89/SDCC-compatible C.
+A faithful Game Boy (`DMG`, Game Boy Color enhanced) port of Carol Shaw’s **River Raid** (Atari 2600, Activision, 1982) built with **GBDK-2020** in C89/SDCC-compatible C.
 
 The primary goal of this project is **1:1 behavioral parity** with the original Atari 2600 level-generation algorithm, PRNG, section checkpointing, object spawning, physics, and gameplay rules—mapped cleanly onto Game Boy 8×8 background tiles, `SCY` ring-buffer scrolling, OAM sprites, and a hardware Window HUD.
+
+**Play in the browser** (binjgb WebAssembly emulator, built by CI):
+- Latest `main`: https://mesutschwarz.github.io/River2027/
+- Pull request previews: `https://mesutschwarz.github.io/River2027/preview/pr-<N>/`
+
+See [`CHANGELOG.md`](CHANGELOG.md) for every change, fix and feature.
 
 ---
 
@@ -16,6 +22,9 @@ The primary goal of this project is **1:1 behavioral parity** with the original 
   - [2. Building \& Running](#2-building--running)
     - [Prerequisites](#prerequisites)
     - [Build Commands](#build-commands)
+    - [Host Tests](#host-tests)
+    - [Continuous Integration \& Web Player](#continuous-integration--web-player)
+    - [Frame-Timing Profiler](#frame-timing-profiler)
   - [3. How the Atari 2600 Version Works \& How We Ported It](#3-how-the-atari-2600-version-works--how-we-ported-it)
     - [3.1 Separating Game Logic from the TIA Display Kernel](#31-separating-game-logic-from-the-tia-display-kernel)
     - [3.2 The Two PRNGs](#32-the-two-prngs)
@@ -36,11 +45,12 @@ The primary goal of this project is **1:1 behavioral parity** with the original 
     - [5.4 `game_logic.h / .c` — Physics, Enemies, Collisions \& Scoring](#54-game_logich--c--physics-enemies-collisions--scoring)
     - [5.5 `main.c` — GBDK Hardware Loop \& Rendering](#55-mainc--gbdk-hardware-loop--rendering)
     - [5.6 `src/assets/*` — Editable 2bpp Tile Data](#56-srcassets--editable-2bpp-tile-data)
+    - [5.7 `sound.h / .c` — Sound Effects](#57-soundh--c--sound-effects)
   - [6. How to Customize \& Extend the Game](#6-how-to-customize--extend-the-game)
     - [6.1 Replacing Graphics (GBTD / `png2asset`)](#61-replacing-graphics-gbtd--png2asset)
     - [6.2 Tuning Controls \& Gameplay Constants](#62-tuning-controls--gameplay-constants)
     - [6.3 Changing PRNG Seeds or Difficulty Curves](#63-changing-prng-seeds-or-difficulty-curves)
-    - [6.4 Adding Sound, Game Boy Color Palettes, or 2-Player Mode](#64-adding-sound-game-boy-color-palettes-or-2-player-mode)
+    - [6.4 Sound, Game Boy Color Palettes and 2-Player Mode](#64-sound-game-boy-color-palettes-and-2-player-mode)
   - [7. Known Limitations \& Technical Notes](#7-known-limitations--technical-notes)
 
 ---
@@ -50,8 +60,12 @@ The primary goal of this project is **1:1 behavioral parity** with the original 
 ### Features
 - **Exact Atari 2600 PRNG & Levels**: Uses the original 16-bit LFSR (`0xA814` seed, 57,337-section period) and produces the exact sequence of river widths, islands, bridges, houses, fuel depots, ships, helicopters, and planes across levels 1–48 (`47 ↔ 48` loop).
 - **Exact Section Checkpointing**: Replays the current section on death, including Atari’s bridge-boundary rollback (`LooseJet`) when a player crashes before destroying an approaching bridge.
-- **Faithful Physics & Rules**: Fractional horizontal inertia, vertical speed (`64..254`) returning automatically to cruise (`128`), fuel drain/refuel rates, enemy patrol activation/bank-bouncing, bonus lives every 10,000 points, and guided vs. straight missiles.
-- **Atari-Style Window HUD**: Centered 6-digit score, boxed `E | 1/2 | F` fuel gauge with a 32-step sliding needle, lives counter, and copyright footer.
+- **Faithful Physics & Rules**: Fractional horizontal inertia, vertical speed (`64..254`) returning automatically to cruise (`128`), fuel drain/refuel rates, enemy patrol activation/bank-bouncing, bonus lives every 10,000 points, guided vs. straight missiles, and Atari `MaxOut` (`!!!!!!` above 999,990 points).
+- **1 or 2 Players**: Alternating 2-player mode like Atari `SwapPlayers` (per-player level, checkpoint, lives and score).
+- **Sound**: Engine hum, missile, explosions, refuel and low-fuel warning, bonus-life jingle (DMG APU).
+- **Game Boy Color**: Alternating bright/dark green river sections and coloured sprites; still runs on the original DMG.
+- **Locked 60 FPS**: 0 lag frames measured in CI (see [Frame-Timing Profiler](#frame-timing-profiler)).
+- **Atari-Style Window HUD**: Centered 6-digit score, boxed `E | 1/2 | F` fuel gauge with a 32-step sliding needle, lives counter, player indicator, and copyright footer.
 - **Editable Asset Separation**: All 2bpp graphics live in standalone `src/assets/*_tiles.c/.h` files with zero pixel data hardcoded inside game logic.
 
 ### Controls
@@ -60,17 +74,19 @@ The primary goal of this project is **1:1 behavioral parity** with the original 
 |---|---|
 | **D-Pad Left / Right** | Steer jet horizontally |
 | **D-Pad Up / Down** | Accelerate (`254` max) / Decelerate (`64` min); neutral returns to cruise (`128`) |
-| **A** or **B** | Fire missile (also launches jet from `MODE_INTRO_SCROLL`) |
-| **SELECT** | Toggle **Guided Missile** (Novice, default ON) vs. **Straight Missile** (Expert) |
-| **START** | Restart new game when on `MODE_GAME_OVER` |
+| **A** or **B** | Fire missile (also launches the jet after the scroll-in) |
+| **SELECT** | Title / game over: toggle **1P / 2P**. In flight: toggle **Guided Missile** (Novice, default ON) vs. **Straight Missile** (Expert) |
+| **START** | Title / game over: start a new game |
+
+Web player keyboard: arrows = D-Pad, **X** = A, **Z** = B, **Enter** = START, **Tab** = SELECT (touch buttons on mobile).
 
 ---
 
 ## 2. Building & Running
 
 ### Prerequisites
-- **GBDK-2020** (tested with standard `lcc` / SDCC C89-compatible syntax).
-- Any accurate Game Boy emulator (**BGB**, **SameBoy**, **Emulicious**, or **mGBA**) or real DMG/GBC hardware via flashcart.
+- **GBDK-2020** 4.2 or newer (CI uses **4.6.0**).
+- Any accurate Game Boy emulator (**BGB**, **SameBoy**, **Emulicious**, or **mGBA**) or real DMG/GBC hardware via flashcart — or just the web player above.
 
 ### Build Commands
 
@@ -82,7 +98,55 @@ make clean
 make
 ```
 
-This produces `river_raid.gb` in the project root, along with `.map`, `.sym`, and `.noi` debug files for BGB/Emulicious.
+This produces `river_raid.gb` in the project root, along with `.map` and `.noi` debug files for BGB/Emulicious. Build outputs are not committed; CI builds them.
+
+### Host Tests
+
+```bash
+make test
+```
+
+Compiles `test/test_runner.c` with the host `gcc` (strict C89, `-Werror`) against the real `src/*.c` game logic and mock `test/gb/*.h` headers:
+
+| # | Test |
+|---|---|
+| 1 | `river_gen.c` bit-identical to the frozen reference (`test/reference/`) over 3,000,000 blocks with random crashes |
+| 2 | Golden values from `Technical.md` (first blocks, level 2 start, islands) |
+| 3 | `river_build_tile_row()` identical to the frozen Stage 8 builder for all 450 shapes × 4 rows |
+| 4 | Scroll-in baseline (`world_y` 158), take-off survives, 32-step fuel needle |
+| 5 | `world_y` rebase keeps relative positions and BG ring rows |
+| 6 | Scoring, bonus life, `MaxOut` |
+| 7 | 1P lives / game over, 2P alternation |
+| 8 | Title state (SELECT / START) |
+| 9 | 400,000-frame random-input soak with invariants |
+| 10 | Autopilot (stay centred, keep firing) reaches level 2 |
+
+Plus a strict C89 syntax check of `main.c` and `sound.c`.
+
+### Continuous Integration & Web Player
+
+`.github/workflows/build.yml` runs on every push and pull request:
+
+1. `make test` (fails the build on any test failure).
+2. Downloads GBDK-2020 4.6.0 (SHA-256 verified, cached) and builds `river_raid.gb`.
+3. Profiles the ROM with PyBoy (DMG + CGB) and reports lag frames and per-frame costs.
+4. Builds the web player: `web/` + the [binjgb](https://github.com/binji/binjgb) WebAssembly emulator (pinned commit) + the ROM.
+5. Uploads everything as an artifact, writes a job summary and comments on the PR.
+6. Publishes to the `gh-pages` branch: `main` at the root, pull requests under `preview/pr-<N>/`.
+
+**One-time setup:** *Settings → Pages → Build and deployment → Deploy from a branch → `gh-pages` / `(root)`*. (GitHub Pages for private repositories requires a paid plan.)
+
+### Frame-Timing Profiler
+
+`tools/profile_rom.py` (PyBoy, headless) plays the ROM for 3,600 frames in DMG and CGB mode and reads the `perf_*` globals of `main.c` via the `.noi` symbol file:
+
+- **Lag frames** — main-loop iterations that missed a VBlank (= visible stutter).
+- **Cost per iteration** — scanlines from `vsync()` return to the next `vsync()` call (budget 154), grouped by game mode and the job done in that frame (`NEWBLK`, `ROWBUILD`, `ROWWRITE`, `HUDPREP`, `HUDFLUSH`).
+
+```bash
+pip install pyboy
+python tools/profile_rom.py river_raid.gb --frames 3600 --out ci-out
+```
 
 ---
 
@@ -178,7 +242,7 @@ The Atari disassembly comments `.setBlockVars` (`LDA #3-1; DEC blockNum; BMI`) a
 - Cruise speed (`128`) = **1.0 scanline/frame** (`60 px/sec`)
 - Min speed (`64`) = **0.5 scanlines/frame** (`30 px/sec`)
 
-During the `79` scroll-in frames (`game_mode` `127 → 48`), `79 × 2 = 158` scanlines scroll by—landing the starting road (`world_y = 160`) at `world_y = 158`, directly beneath the jet!
+During the `79` scroll-in frames (`game_mode` `127 → 48`), `79 × 2 = 158` scanlines scroll by—landing the starting road (`world_y = 160`) at `world_y = 158`, directly beneath the jet! The starting road is drawn with bridge tiles but carries no collidable bridge object, so the jet can take off from it.
 
 ---
 
@@ -201,29 +265,33 @@ Checking all `450 × 4 = 1,800` possible tile rows revealed that **every riverba
   - Slots `0..27`: 28 river/island tiles (`bg_tiles.c`)
   - Slots `28..31`: 4 road tiles (`tr = 0..3`)
   - Slots `32..35`: 4 bridge tiles (`tr = 0..3`, replaced with `BG_TILE_WATER` when destroyed)
-  - Slots `36..65`: 30 HUD tiles (`hud_tiles.c`, including 2 dynamic VRAM slots `58..59` for the composited fuel needle)
+  - Slots `36..67`: 32 HUD tiles (`hud_tiles.c`, including 2 dynamic VRAM slots `58..59` for the composited fuel needle, `!` for `MaxOut` and `P` for the player indicator)
 - **`$8000` Sprite Tile Data (`SPRITES_8x8`)**:
   - Slots `0..20`: 21 sprite tiles (`sprite_tiles.c`) for Jet (`8×16`), Missile (`8×8`), Plane (`8×8`), Heli0/1 (`8×8`), Ship (`16×8`), Fuel (`8×24`), House (`16×16`), and Explosions (`8×8`).
 - **BG Ring Buffer (`32 × 32` tilemap)**:
   - `SCY_REG = (uint8_t)(0U - (uint8_t)game.world_y)` scrolls smoothly upward.
   - World coordinates map to BG tilemap rows via `wy_to_bg_row(wy, tr) = (13 - ((wy >> 3) + tr)) & 31`.
+- **Game Boy Color**: VRAM bank 1 holds the BG attribute map; each streamed row writes palette 0 or 1 (bright / dark green section), cached per BG row in `bg_row_pal[32]`.
 
 ### 4.3 Keeping a Locked 60 FPS (VBlank Budget & Ring Streaming)
 
-Game Boy VBlank is only **10 scanlines (~1.09 ms / ~1,140 M-cycles)**. Calling `set_bkg_tiles()` / `set_win_tiles()` outside VBlank forces GBDK to busy-wait on HBlank for every byte, causing severe slowdown and flicker. This project stays locked at 60 FPS using five rules:
+Game Boy VBlank is only **10 scanlines (~1.09 ms / ~1,140 M-cycles)** and a whole frame is **154 scanlines**. Calling `set_bkg_tiles()` / `set_win_tiles()` outside VBlank forces GBDK to busy-wait for accessible VRAM, causing slowdown. This project stays locked at 60 FPS using these rules:
 
-1. **Active-Frame Computation Before `wait_vbl_done()`**: Joypad polling, `game_step_frame()`, `river_build_tile_row()`, HUD buffer formatting, and `render_sprites()` (updating `shadow_OAM`) all execute during active scanlines `0..143`, *before* `wait_vbl_done()`.
-2. **Synchronized OAM DMA**: Because `shadow_OAM` is updated before `wait_vbl_done()`, GBDK’s VBlank ISR triggers OAM DMA at the start of VBlank in lockstep with `SCY_REG`.
-3. **1-Row-Per-Frame BG Streaming**: When a new 32-px block spawns (24 px above the viewport), `main.c` pre-builds **1 tile row (`20` bytes)** per frame across 4 frames—well before the block enters the screen, capping normal VBlank BG writes to 20 bytes. Full-screen spawns (`setup_section_spawn`) use `DISPLAY_OFF` / `DISPLAY_ON`.
-4. **Zero 32-bit Division**: The SM83 CPU has no hardware multiply/divide. Score is stored as a 6-byte decimal array (`score_digits[6]`) updated via `add_score_tens()`, and HUD updates are gated by `hud_dirty` bits so VBlank never touches unchanged Window tiles.
-5. **LCD STAT Sprite Clipping (`LYC = 112`)**: `lcd_hud_isr()` runs `HIDE_SPRITES` at scanline 112 so river sprites slide cleanly behind the Window HUD, and `vbl_restore_isr()` runs `SHOW_SPRITES` inside the hardware VBlank interrupt.
+1. **Compute before `vsync()`**: Joypad polling, `game_step_frame()`, `river_build_tile_row()`, HUD buffer formatting, and `render_sprites()` (writing `shadow_OAM`) all execute during active scanlines, *before* `vsync()`.
+2. **Synchronized OAM DMA**: Because `shadow_OAM` is updated before `vsync()`, GBDK’s VBlank ISR triggers OAM DMA at the start of VBlank in lockstep with `SCY_REG`. Sprites are written directly into `shadow_OAM` (`PUT_SPR`) instead of three GBDK calls per sprite.
+3. **One VRAM job per VBlank**: either one BG row (20 bytes, plus 20 CGB attribute bytes when the palette changes) and/or the bridge clear, **or** the HUD update — never both. HUD updates wait (`hud_pending`) for a VBlank without a row stream.
+4. **One heavy CPU job per frame**: new-block bookkeeping, otherwise building the next BG row, otherwise HUD tile preparation. A new 32-px block spawns 24 px above the viewport, so its 4 rows are streamed well before they become visible. Full-screen spawns use `DISPLAY_OFF` / `DISPLAY_ON`.
+5. **Cheap hot paths**: `river_build_tile_row()` only computes the 1–3 edge columns per side; collisions only check blocks the jet or missile overlap; no 32-bit math or division (score is a 6-byte decimal array, `world_y` is rebased instead of widened).
+6. **LCD STAT Sprite Clipping (`LYC = 112`)**: `lcd_hud_isr()` runs `HIDE_SPRITES` at scanline 112 so river sprites slide cleanly behind the Window HUD, and `vbl_restore_isr()` runs `SHOW_SPRITES` inside the VBlank interrupt. ISRs are installed inside `CRITICAL { }`.
+
+Measured in CI (PyBoy, 3,600 frames): **0 lag frames** on DMG and CGB; the most expensive flying frame uses 147 of 154 scanlines, a typical flying frame ~96.
 
 ### 4.4 Window HUD & Composited Fuel Needle
 
 The Window (`WY = 112`, `WX = 7`, `20 × 4` tiles) recreates the Atari 2600 status bar:
-- **Row 0 (`cols 7..12`)**: 6-digit score (right-aligned, blank leading zeros).
+- **Row 0 (`cols 7..12`)**: 6-digit score (right-aligned, blank leading zeros; `!!!!!!` after `MaxOut`).
 - **Rows 1–2 (`cols 7..11`)**: `5 × 2` boxed `E | 1/2 | F` fuel gauge converted from Atari `FuelTab0..4`. Whenever `fuel_hi >> 3` changes (32 steps across pixels `4..35`), `prepare_fuel_gauge_needle()` copies the matching base gauge column from `hud_tile_data[]`, clears a 1-pixel vertical needle (`color 0` white/yellow) across the interior scanlines, and uploads just those 2 dynamic tiles (`32` bytes) to `TILE_HUD_NEEDLE_TOP` / `TILE_HUD_NEEDLE_BOT`.
-- **Row 3**: Remaining lives digit at `col 6` and the 6-tile copyright graphic at `cols 7..12`.
+- **Row 3**: Remaining lives digit at `col 6`, the 6-tile copyright graphic at `cols 7..12`, and the player indicator (`1P`/`2P` on the title and game over screens, `P1`/`P2` in a 2-player game).
 
 ---
 
@@ -232,17 +300,27 @@ The Window (`WY = 112`, `WX = 7`, `20 × 4` tiles) recreates the Atari 2600 stat
 ### 5.1 Directory Structure
 
 ```text
-river_raid_gb/
-├── Makefile
-└── src/
-    ├── main.c                  # GBDK init, VBlank/LCD ISRs, VRAM streaming, OAM & HUD
-    ├── river_gen.h / .c        # Exact Atari 16-bit PRNG, island machine, spawning
-    ├── river_map.h / .c        # PAT_TO_TILE[256] + river_build_tile_row()
-    ├── game_logic.h / .c       # Physics, fuel, missiles, enemy patrol, collisions, score
-    └── assets/
-        ├── bg_tiles.h / .c     # Editable 2bpp BG tiles (river, slopes, road, bridge)
-        ├── hud_tiles.h / .c    # Editable 2bpp HUD tiles (digits, E/1/2/F gauge, copyright)
-        └── sprite_tiles.h / .c # Editable 2bpp OAM sprite tiles
+River2027/
+├── Makefile                    # make / make test / make clean
+├── CHANGELOG.md
+├── Technical.md                # Development history and design notes (Stages 1-8)
+├── .github/workflows/build.yml # CI: tests, GBDK build, profile, web player, gh-pages
+├── src/
+│   ├── main.c                  # GBDK init, ISRs, VRAM streaming, OAM, HUD, CGB, perf counters
+│   ├── river_gen.h / .c        # Exact Atari 16-bit PRNG, island machine, spawning
+│   ├── river_map.h / .c        # PAT_TO_TILE[256] + river_build_tile_row()
+│   ├── game_logic.h / .c       # Physics, fuel, missiles, enemies, collisions, score, players
+│   ├── sound.h / .c            # APU sound effects
+│   └── assets/
+│       ├── bg_tiles.h / .c     # Editable 2bpp BG tiles (river, slopes, road, bridge)
+│       ├── hud_tiles.h / .c    # Editable 2bpp HUD tiles (digits, gauge, copyright, ! and P)
+│       └── sprite_tiles.h / .c # Editable 2bpp OAM sprite tiles
+├── test/
+│   ├── test_runner.c           # Host test suite (make test)
+│   ├── gb/gb.h, gb/cgb.h       # Minimal GBDK mocks for host builds
+│   └── reference/              # Frozen Stage 8 generator and tile-row builder
+├── tools/profile_rom.py        # PyBoy frame-timing profiler
+└── web/                        # Web player pages (binjgb is added by CI)
 ```
 
 ---
@@ -272,30 +350,31 @@ Translates logical `RiverBlock` descriptors into Game Boy tile indices.
 - **`PAT_TO_TILE[256]`**: Maps the 8-bit 4-row `(left_4px, right_4px)` signature `(p3<<6)|(p2<<4)|(p1<<2)|p0` to one of the 28 river/island tile IDs (`0..27`).
 - **`river_build_tile_row(const RiverBlock *b, uint8_t tr, uint8_t out_tiles[20])`**:
   - If `b->is_road`, emits `BG_TILE_ROAD_BASE + tr` on columns `0..7` and `12..19`, and `BG_TILE_BRIDGE_BASE + tr` on columns `8..11`.
-  - Otherwise computes the 4 double-scanline widths `w[0..3]` for `tr` (`0..3`), evaluates columns `tc = 0..9`, and mirrors symmetrically onto `19 - tc`.
+  - Otherwise computes the 4 double-scanline widths `w[0..3]` for `tr` (`0..3`), fills solid bank / open water columns directly, evaluates `PAT_TO_TILE` only for the 1–3 edge columns, and mirrors symmetrically onto `19 - tc`. Host test `[3]` proves the output identical to the original per-column builder.
 
 ---
 
 ### 5.4 `game_logic.h / .c` — Physics, Enemies, Collisions & Scoring
 
-Maintains `GameState` (`slots[6]`, player/missile state, fuel, `score_digits[6]`, `hud_dirty`).
+Maintains `GameState` (`slots[6]`, player/missile state, fuel, `score_digits[6]`, `hud_dirty`, `players[2]`, `sfx_events`).
 
 - **`GameModeState`**:
   - `MODE_RUNNING (0)`: Active flight.
-  - `MODE_INTRO_SCROLL (48)`: Paused after spawn scroll-in, waiting for player input.
+  - `MODE_INTRO_SCROLL (48)`: Paused after spawn scroll-in, waiting for player input (or SELECT/START on the title state).
   - `MODE_SCROLL_IN (127..49)`: Scrolls starting bridge into view at `speed_y = 254` (`79` frames).
-  - `MODE_EXPLODING (223..128)`: `96`-frame death explosion before respawn/Game Over.
-  - `MODE_GAME_OVER (255)`: Waits for `START`.
+  - `MODE_EXPLODING (223..128)`: `96`-frame death explosion before respawn / player swap / Game Over.
+  - `MODE_GAME_OVER (255)`: Waits for `START` (`SELECT` toggles 1P/2P).
 - **Key Functions**:
-  - `game_init(GameState *g)`: Initializes a 3-life game (`guided_missile = 1` by default).
+  - `game_boot(GameState *g)`: Power-on title state.
+  - `game_init(GameState *g)`: Initializes a 3-life game for `num_players` players (`guided_missile = 1` by default).
   - `game_step_frame(GameState *g, uint8_t joy, uint8_t prev_joy)`: Runs one 60 Hz tick:
     1. `update_enemies()`: Updates `rng8`, activates ship/heli movement, animates rotors/explosions, moves planes (`1 px/frame` wrapping `0..159`), and moves active ships/helis (`1 px / 2 frames` bouncing off banks via `hits_playfield_row()`).
-    2. Handles mode state transitions (`GAME_OVER`, `INTRO_SCROLL`, `SCROLL_IN`, `EXPLODING`).
+    2. Handles mode state transitions (`GAME_OVER`, `INTRO_SCROLL`, `SCROLL_IN`, `EXPLODING` → `finish_explosion()`).
     3. Drains fuel (`-0x20` per frame; `2,048` frames ≈ 34.1 s full tank).
-    4. Updates horizontal jet inertia (`CRISP_GB_CONTROLS`) and vertical `speed_y` (`64..254`, cruise `128`).
-    5. `advance_scroll()`: Runs the 2-iteration `pos_y_lo` fractional accumulator and spawns new blocks when `world_y + VIEWPORT_HEIGHT + 24 >= top_wy`.
-    6. Moves or fires missile (`6 px/frame` upward).
-    7. Checks software collisions: Jet vs. Playfield (`dy0/dym/dy1`), Missile vs. Entities & Playfield, and Jet vs. Entities (refueling `+2` `fuel_hi`/frame on `OBJ_FUEL`, crashing on enemies/bridge).
+    4. `update_jet_physics()`: horizontal inertia (`CRISP_GB_CONTROLS`) and vertical `speed_y` (`64..254`, cruise `128`).
+    5. `advance_scroll()`: Runs the 2-iteration `pos_y_lo` fractional accumulator, rebases `world_y` at `0xC000`, and spawns new blocks when `world_y + VIEWPORT_HEIGHT + 24 >= top_wy`.
+    6. `update_missile()`: Moves or fires missile (`6 px/frame` upward).
+    7. `check_collisions()`: Jet vs. Playfield (`dy0/dym/dy1`), Missile vs. Entities & Playfield, and Jet vs. Entities (refueling `+2` `fuel_hi`/frame on `OBJ_FUEL`, crashing on enemies/bridge), only for blocks the jet or missile overlap.
 
 ---
 
@@ -304,9 +383,10 @@ Maintains `GameState` (`slots[6]`, player/missile state, fuel, `score_digits[6]`
 - **`wy_to_bg_row(block_wy, tr)`**: Maps world height to the 32-row BG ring buffer.
 - **`draw_all_slots_lcd_off()`**: Used on initial boot and respawn to safely write all 6 blocks (`24` rows) while `DISPLAY_OFF`.
 - **`clear_bridge_in_vram(block_wy)`**: Replaces columns `8..11` (`4×4` tiles) with `BG_TILE_WATER` when the bridge is destroyed.
-- **`prepare_fuel_gauge_needle()`**: Composites the 1-px white/yellow fuel needle onto `needle_tile_top`/`needle_tile_bot` from `hud_tile_data`.
-- **`render_sprites()`**: Writes Jet (`0..1`), Missile, and visible block entities into `shadow_OAM` using `+8/+16` hardware OAM offsets, `S_FLIPX` mirroring, and left/right tile swapping for 16-px mirrored sprites (`Ship`, `House`). Clears only `[spr .. prev_spr_count - 1]`.
+- **`prepare_fuel_gauge_needle()`**: Composites the 1-px fuel needle onto `needle_tile_top`/`needle_tile_bot` from `hud_tile_data`.
+- **`render_sprites()`**: Writes Jet, Missile, visible block entities and the two-copy bridge explosion straight into `shadow_OAM` (`PUT_SPR`) using `+8/+16` hardware OAM offsets, `S_FLIPX` mirroring, left/right tile swapping for 16-px mirrored sprites (`Ship`, `House`) and CGB sprite palettes. Clears only `[spr .. prev_spr_count - 1]`.
 - **`lcd_hud_isr()` / `vbl_restore_isr()`**: `LYC = 112` hides sprites under the Window HUD; VBlank restores `SHOW_SPRITES`.
+- **`perf_*` globals**: frame/lag counters and per-iteration cost used by `tools/profile_rom.py`.
 
 ---
 
@@ -320,6 +400,20 @@ All 2bpp graphics follow standard DMG palette indices (`BGP_REG = 0xE4`, `OBP0_R
 | **1** | `(0, 1)` | Light Grey | Road asphalt, HUD background | Light accent |
 | **2** | `(1, 0)` | Dark Grey | Riverbanks, islands, tree canopy | Jet body, fuel trim |
 | **3** | `(1, 1)` | Black | Road shoulders, HUD fuel frame/labels | Enemies, houses, outlines |
+
+---
+
+### 5.7 `sound.h / .c` — Sound Effects
+
+`game_step_frame()` sets `GameState.sfx_events` bits; `main.c` passes them to `sound_update()` once per frame:
+
+| Channel | Use |
+|---|---|
+| CH1 | Missile "pew" (pitch sweep), bonus-life jingle |
+| CH2 | Refuel tone, low-fuel warning (`fuel_hi < 0x40`) |
+| CH4 | Engine hum (pitch follows `speed_y`), enemy / bridge / jet explosions |
+
+The Atari `DoSound` routine was not fully analysed; these are Game Boy-native approximations of the same events.
 
 ---
 
@@ -352,29 +446,26 @@ All 2bpp graphics follow standard DMG palette indices (`BGP_REG = 0xE4`, `OBP0_R
 - **Jet Position / Viewport** (`src/game_logic.h`):
   - `VIEWPORT_HEIGHT` (`112`) and `JET_SCREEN_Y` (`92`) can be adjusted together (keep `VIEWPORT_HEIGHT` a multiple of 8 matching `WY_REG` and `LYC_REG`).
 
+After any change run `make test`; CI also re-profiles the ROM and shows whether a change introduced lag frames.
+
 ### 6.3 Changing PRNG Seeds or Difficulty Curves
 
 - **Starting Seed** (`src/river_gen.c` → `river_gen_init_new_game`):
-  - Change `0x14` and `0xA8` (must not both be `0x00`) to generate completely different river campaigns!
+  - Change `0x14` and `0xA8` (must not both be `0x00`) to generate completely different river campaigns! (Host tests `[1]`, `[2]` and `[10]` assume the original seed.)
 - **Enemy Mix & Straight/Winding Alternation** (`src/river_gen.c`):
   - `ENEMY_ID_TAB[8]` controls enemy ratios; `s->level >= 3` gates when planes appear; `s->level < 5` enables `valley_width = 6`; `s->level & 1` controls straight vs. winding sections.
 
-### 6.4 Adding Sound, Game Boy Color Palettes, or 2-Player Mode
+### 6.4 Sound, Game Boy Color Palettes and 2-Player Mode
 
-- **Audio (DMG APU `NR10`–`NR44`)**:
-  - Enable sound (`NR52_REG = 0x80; NR51_REG = 0xFF; NR50_REG = 0x77;`) and trigger effects on: missile fire (CH1 pitch sweep), bridge/enemy explosion (CH4 noise decay), refuel tick (CH1 rising tone), low-fuel alarm when `fuel_hi < 0x40`, and continuous jet engine hum on CH4 scaled by `game.speed_y`.
-- **Game Boy Color (`CGB`) Support**:
-  - Notice `RiverBlock` already outputs `is_bright_green` (`1` on odd levels, `0` on even levels). On GBC (`cpu_fast()`, `-Wm-yc` in `Makefile`), load 2 green palettes into BG palettes 0 and 1, and write the palette attribute to `VBK_REG = 1` alongside each streamed row in `main.c` to match Atari’s alternating bright/dark green river sections!
-- **2-Player Alternating Mode**:
-  - Store two copies of `{ level, random_lo_save, random_hi_save, lives, score_digits[6] }` and swap them inside `game_step_frame()` when `MODE_EXPLODING` finishes (mirroring Atari’s `SwapPlayers`).
+All three are implemented (see [5.7](#57-soundh--c--sound-effects), [4.2](#42-memory-vram--tile-layout) and [5.4](#54-game_logich--c--physics-enemies-collisions--scoring)):
+- **Sound**: tweak the register values per effect in `src/sound.c`.
+- **CGB palettes**: edit the palette tables at the top of `src/main.c` (bright/dark green river, HUD, sprite palettes).
+- **2 players**: `PlayerState players[2]` holds `{ level, Save, Save2, lives, score_digits[6], initial_spawn, out }`; the swap happens in `finish_explosion()`.
 
 ---
 
 ## 7. Known Limitations & Technical Notes
 
-1. **16-bit `world_y` Wrap (~10–18 Minutes Continuous Play)**:
-   - `world_y` and `slots[i].world_y_bot` are `uint16_t` (`0..65,535` scanlines). Playing continuously without crashing for more than ~10 minutes at max speed (`65,535` px) will wrap `world_y` and break `>=` slot comparisons. To support marathon runs, either promote `world_y` / `world_y_bot` to `uint32_t` or subtract `0x8000` from `world_y` and all `slots[i].world_y_bot` whenever `world_y >= 0xC000` (since `0x8000` is an exact multiple of 256 px, `SCY_REG` and `wy_to_bg_row()` remain completely unaffected).
-2. **Bridge Destruction Visuals**:
-   - When the bridge is shot, `clear_bridge_in_vram()` immediately replaces the `4×4` bridge BG tiles with water while spawning an `8×8` explosion sprite. Expanding `render_sprites()` to draw 2–3 spread `SPR_EXPLOSION1/2` sprites across `x = 64..95` makes the bridge detonation match Atari’s `TWO_COPIES` wide explosion.
-3. **1-Player Only**:
-   - Currently implemented as 1-player mode; `SELECT` toggles guided missiles instead of switching game variation.
+1. **Sound is an approximation** of the Atari effects, not a register-level port of `DoSound`.
+2. **Profiler coverage**: the PyBoy script plays with simple scripted input and dies often, so frames from later levels (more planes, more sprites) are less covered. The worst measured frame uses 147 of 154 scanlines; future heavier features should be checked against the CI frame-timing table.
+3. **Resolved in 0.9.0**: 16-bit `world_y` wrap (now rebased), single bridge explosion sprite (now Atari-style two copies), 1-player only (now 1P/2P). See `CHANGELOG.md`.

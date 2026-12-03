@@ -10,6 +10,33 @@ Baseline before this release: commit `13bd0c0` ("History", 2026-11-28), i.e. the
 Stage 8 project described in `Technical.md`.
 
 ### Fixed
+- **Jet exploded right after every take-off.** The starting road block was
+  created with a collidable `OBJ_BRIDGE` entity directly under the parked jet, so
+  the first `MODE_RUNNING` frame always registered a jet/bridge crash and nobody
+  could get past the start. The starting road is still drawn with bridge tiles but
+  now carries `OBJ_NONE`. Covered by host test `[4]` ("jet survives take-off").
+- **Stutter during play (measured: 129 lag frames per 3,600 frames in DMG and CGB
+  mode, all of them while flying).** Per-frame profiling showed a plain flying frame
+  already cost ~112 of the 154 scanlines available, and frames that also built a BG
+  row cost 170-222 scanlines. Fixes, all in the hot path:
+  - `river_build_tile_row()` only computes the 1-3 edge columns per side and fills
+    the rest with `TILE_FULL` / `TILE_EMPTY` (was a per-column loop with sub-tile
+    math). Proven identical to the frozen Stage 8 builder for all 450 shapes x 4
+    rows (host test `[3]`).
+  - Sprites are written straight into `shadow_OAM` (`PUT_SPR` macro) instead of
+    three GBDK calls (`set_sprite_tile` / `move_sprite` / `set_sprite_prop`) per
+    sprite.
+  - At most one heavy CPU job per frame: new-block bookkeeping, otherwise the next
+    BG row, otherwise HUD tile preparation (`hud_pending`, flushed in a VBlank
+    without a row stream).
+  - CGB: the attribute row is cached per palette (`bg_row_pal[32]`) and only
+    rewritten when the section palette of that BG row changes.
+  - `check_collisions()` skips every block that neither the jet nor the missile
+    overlaps (3-4 of 6 blocks per frame).
+  - Result in CI (PyBoy, 3,600 frames scripted play): **0 lag frames** on DMG and
+    CGB; worst flying frame 147 / 154 scanlines, typical flying frame ~96.
+- **CI reported success although host tests failed.** `make test | tee` swallowed
+  the exit code. The workflow now runs every step with `bash -eo pipefail`.
 - **Fuel needle moved in 8 coarse jumps instead of 32 pixel steps.** The Stage 8
   instruction to change `fuel_hi >> 5` to `fuel_hi >> 3` in `src/game_logic.c` had
   never been applied, so `HUD_DIRTY_FUEL` only fired every 32 `fuel_hi` steps while
@@ -59,13 +86,21 @@ Stage 8 project described in `Technical.md`.
 - **HUD tiles** `TILE_HUD_BANG` (`!`) and `TILE_HUD_LETTER_P` (`P`);
   `HUD_TILE_COUNT` 30 -> 32 (VRAM slots 36..67).
 - **Frame-timing instrumentation** in `main.c`: `perf_frames`, `perf_lag_frames`,
-  `perf_ly_max`, `perf_late_frames` (WRAM globals, visible in the `.noi` file).
+  `perf_ly_max`, `perf_late_frames`, plus per-iteration `perf_cost` (scanlines from
+  `vsync()` return to the next `vsync()` call), `perf_ctx` (which jobs ran:
+  NEWBLK / ROWBUILD / ROWWRITE / HUDPREP / HUDFLUSH), `perf_mode` and `perf_spr`
+  (WRAM globals, visible in the `.noi` file).
 - **`tools/profile_rom.py`**: headless PyBoy profiler that plays the ROM in DMG and
-  CGB mode and reports lag frames (= visible stutter) and the latest finishing
-  scanline, plus screenshots.
+  CGB mode and reports lag frames (= visible stutter), the latest finishing
+  scanline, a cost table per game mode x job combination and the worst iterations,
+  plus screenshots. Results are posted to the PR and the job summary.
+- **Host test `[10]` autopilot**: a simple bot (stay centred, keep firing) must
+  reach level 2 within 6,000 frames - an end-to-end gameplay check that would have
+  caught the take-off bug.
 - **Host test suite restored** (`make test`): `test/test_runner.c`, mock
-  `test/gb/gb.h` + `test/gb/cgb.h`, frozen `test/reference/river_gen_ref.c`.
-  Tests: reference equivalence, Technical.md golden values, tile mapping, scroll-in
+  `test/gb/gb.h` + `test/gb/cgb.h`, frozen `test/reference/river_gen_ref.c` and
+  `test/reference/river_map_ref.c` (Stage 8 generator and tile-row builder).
+  Tests: reference equivalence, Technical.md golden values, tile rows vs reference, scroll-in
   baseline, fuel needle, world_y rebase, scoring/MaxOut, 1P/2P lives and swapping,
   title state, 400,000-frame random-input soak with invariants; plus strict C89
   syntax check of `main.c` and `sound.c`.
@@ -78,6 +113,9 @@ Stage 8 project described in `Technical.md`.
 - `.gitignore` for build outputs and OS files.
 
 ### Changed
+- `README.md`: play-online links, new controls (title / 1P-2P / START), `make test`,
+  CI and profiler sections, updated VBlank rules (one job per frame, `vsync()`),
+  directory tree and resolved "Known Limitations".
 - `Makefile`: adds `src/sound.c`, CGB-compatible header and cartridge title, header
   dependencies, `make test` target.
 - `GameState` gained `attract`, `num_players`, `cur_player`, `maxed_out`,
