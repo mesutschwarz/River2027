@@ -28,6 +28,10 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        # explicit bash => "-eo pipefail": a failing command piped into tee fails the step
+        shell: bash
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -104,7 +108,7 @@ jobs:
             echo '```'
             tail -n 40 ci-test.log 2>/dev/null || true
             echo '```'
-            [ -f ci-out/perf.md ] && cat ci-out/perf.md
+            if [ -f ci-out/perf.md ]; then cat ci-out/perf.md; fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish to gh-pages
