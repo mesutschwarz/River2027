@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>River Raid GB - emulator</title>
+  <!-- binjgb (MIT, https://github.com/binji/binjgb) web front-end files are
+       copied next to this page by the GitHub Actions workflow. The element
+       ids below are the ones expected by binjgb's simple.js / simple.css. -->
+  <link rel="stylesheet" href="simple.css">
+</head>
+<body>
+  <div id="game">
+    <canvas id="mainCanvas" width="160" height="144">Your browser does not support canvas.</canvas>
+  </div>
+  <div id="controller">
+    <div id="controller_dpad">
+      <div id="controller_left"></div>
+      <div id="controller_right"></div>
+      <div id="controller_up"></div>
+      <div id="controller_down"></div>
+    </div>
+    <div id="controller_select" class="capsuleBtn">Select</div>
+    <div id="controller_start" class="capsuleBtn">Start</div>
+    <div id="controller_b" class="roundBtn">B</div>
+    <div id="controller_a" class="roundBtn">A</div>
+  </div>
+  <script src="binjgb.js"></script>
+  <script src="simple.js"></script>
+</body>
+</html>
