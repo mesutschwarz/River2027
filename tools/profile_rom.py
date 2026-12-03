@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Headless frame-timing profiler for river_raid.gb (runs in CI with PyBoy).
+
+Reads the perf_* counters that src/main.c keeps in WRAM:
+  perf_frames       main-loop iterations
+  perf_lag_frames   VBlanks missed because a frame took longer than 1/60 s
+  perf_ly_max       latest scanline (0..143) at which the CPU work finished
+  perf_late_frames  frames whose CPU work ended inside VBlank
+
+A lag frame is exactly the "small stutter" a player sees, so the goal is
+perf_lag_frames == 0 in every scenario.
+
+Usage: profile_rom.py ROM NOI OUTDIR [--max-lag N]
+"""
+import argparse
+import os
+import re
+import sys
+
+from pyboy import PyBoy
+
+SYMBOLS = ["_perf_frames", "_perf_lag_frames", "_perf_ly_max", "_perf_late_frames"]
+
+
+def read_noi(path):
+    syms = {}
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            m = re.match(r"DEF\s+(\S+)\s+0x([0-9A-Fa-f]+)", line)
+            if m:
+                syms[m.group(1)] = int(m.group(2), 16)
+    missing = [s for s in SYMBOLS if s not in syms]
+    if missing:
+        raise SystemExit("symbols not found in %s: %s" % (path, ", ".join(missing)))
+    return syms
+
+
+def u16(pb, addr):
+    return pb.memory[addr] | (pb.memory[addr + 1] << 8)
+
+
+def read_perf(pb, syms):
+    return {
+        "frames": u16(pb, syms["_perf_frames"]),
+        "lag": u16(pb, syms["_perf_lag_frames"]),
+        "ly_max": pb.memory[syms["_perf_ly_max"]],
+        "late": pb.memory[syms["_perf_late_frames"]],
+    }
+
+
+def tap(pb, button, frames=2):
+    pb.button_press(button)
+    pb.tick(frames, False)
+    pb.button_release(button)
+    pb.tick(1, False)
+
+
+def run_scenario(rom, syms, outdir, cgb, label, play_frames):
+    pb = PyBoy(rom, window="null", cgb=cgb, sound_emulated=False)
+    pb.set_emulation_speed(0)
+    shots = []
+
+    pb.tick(200, True)  # boot + title scroll-in
+    path = os.path.join(outdir, "%s-title.png" % label)
+    pb.screen.image.save(path)
+    shots.append(path)
+
+    tap(pb, "start")
+    pb.tick(100, False)  # game scroll-in
+    tap(pb, "a")
+
+    held = set()
+
+    def hold(btns):
+        for b in list(held):
+            if b not in btns:
+                pb.button_release(b)
+                held.discard(b)
+        for b in btns:
+            if b not in held:
+                pb.button_press(b)
+                held.add(b)
+
+    for f in range(play_frames):
+        phase = (f // 45) % 8
+        btns = {"up"}  # max speed = heaviest streaming load
+        if phase in (1, 2):
+            btns.add("left")
+        elif phase in (5, 6):
+            btns.add("right")
+        if phase == 7:
+            btns = {"down"}
+        if f % 8 < 2:
+            btns.add("a")
+        if f % 400 == 399:
+            btns.add("start")  # restarts after game over, ignored while flying
+        hold(btns)
+        render = f in (600, 1800, play_frames - 1)
+        pb.tick(1, render)
+        if render:
+            path = os.path.join(outdir, "%s-play-%05d.png" % (label, f))
+            pb.screen.image.save(path)
+            shots.append(path)
+    hold(set())
+
+    perf = read_perf(pb, syms)
+    pb.stop(save=False)
+    return perf, shots
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("rom")
+    ap.add_argument("noi")
+    ap.add_argument("outdir")
+    ap.add_argument("--frames", type=int, default=3600)
+    ap.add_argument("--max-lag", type=int, default=-1, help="fail if lag frames exceed this (-1 = report only)")
+    args = ap.parse_args()
+
+    os.makedirs(args.outdir, exist_ok=True)
+    syms = read_noi(args.noi)
+
+    rows = []
+    worst = 0
+    for cgb, label in ((False, "dmg"), (True, "cgb")):
+        perf, _ = run_scenario(args.rom, syms, args.outdir, cgb, label, args.frames)
+        worst = max(worst, perf["lag"])
+        rows.append((label.upper(), perf))
+
+    lines = [
+        "### Frame timing (PyBoy, %d frames of scripted play per mode)" % args.frames,
+        "",
+        "| Mode | Loop frames | Lag frames (stutter) | Latest finish scanline | Frames ending in VBlank |",
+        "|---|---|---|---|---|",
+    ]
+    for label, p in rows:
+        lines.append("| %s | %d | %d | %d / 143 | %d |" % (label, p["frames"], p["lag"], p["ly_max"], p["late"]))
+    lines.append("")
+    lines.append("Result: **%s**" % ("no lag frames" if worst == 0 else "%d lag frame(s) detected" % worst))
+    report = "\n".join(lines)
+    print(report)
+    with open(os.path.join(args.outdir, "perf.md"), "w", encoding="utf-8") as f:
+        f.write(report + "\n")
+
+    if args.max_lag >= 0 and worst > args.max_lag:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
