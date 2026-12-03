@@ -27,18 +27,18 @@ Area                       Addr        Size        Decimal Bytes (Attributes)
      00000007  l__INITIA |    00000007  l__INITIA |    00000008  l__HEADER
      00000008  l__HEADER |    0000000D  l__GSINIT |    00000013  l__HRAM  
      00000030  l__HEADER |    00000063  l__HEADER |    000000AA  l__HEADER
-     0000014B  l__DATA   |    0000017B  l__HOME   |    00000200  s__CODE  
-     00002000  _rROMB0   |    00003000  _rROMB1   |    00003481  l__CODE  
-     00003681  s__HOME   |    000037FC  s__BASE   |    000037FC  s__CODE_0
-     000037FC  s__INITIA |    000037FC  s__LIT    |    00003803  s__GSINIT
-     00003810  s__GSFINA |    00004000  _rMBC7_SR |    00004000  _rRAMB   
+     00000150  l__DATA   |    0000017B  l__HOME   |    00000200  s__CODE  
+     00002000  _rROMB0   |    00003000  _rROMB1   |    0000356A  l__CODE  
+     0000376A  s__HOME   |    000038E5  s__BASE   |    000038E5  s__CODE_0
+     000038E5  s__INITIA |    000038E5  s__LIT    |    000038EC  s__GSINIT
+     000038F9  s__GSFINA |    00004000  _rMBC7_SR |    00004000  _rRAMB   
      00008000  __VRAM    |    00008000  __VRAM800 |    00008800  __VRAM880
      00009000  __VRAM900 |    00009800  __SCRN0   |    00009C00  __SCRN1  
      0000A000  __SRAM    |    0000A000  _rMBC7_LA |    0000A010  _rMBC7_LA
      0000A020  _rMBC7_AC |    0000A030  _rMBC7_AC |    0000A040  _rMBC7_AC
      0000A050  _rMBC7_AC |    0000C000  __RAM     |    0000C000  _shadow_O
-     0000C0A0  s__DATA   |    0000C1EB  s__BSS    |    0000C1EB  s__INITIA
-     0000C1F2  s__HEAP   |    0000C1F2  s__HEAP_E |    0000D000  __RAMBANK
+     0000C0A0  s__DATA   |    0000C1F0  s__BSS    |    0000C1F0  s__INITIA
+     0000C1F7  s__HEAP   |    0000C1F7  s__HEAP_E |    0000D000  __RAMBANK
      0000E000  .STACK    |    0000FE00  __OAMRAM  |    0000FF00  _P1_REG  
      0000FF00  __IO      |    0000FF01  _SB_REG   |    0000FF02  _SC_REG  
      0000FF04  _DIV_REG  |    0000FF05  _TIMA_REG |    0000FF06  _TMA_REG 
@@ -75,18 +75,18 @@ Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
 --------------------       ----        ----        ------- ----- ------------
-_CODE                  00000200    00003481 =       13441. bytes (REL,CON)
+_CODE                  00000200    0000356A =       13674. bytes (REL,CON)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
-     00000B52  _main     |    00000E1A  _river_ge |    00000E3C  _river_ge
-     00000E7B  _river_ge |    00001092  _river_ge |    0000142E  _river_ro
-     0000145E  _river_bu |    00001E78  _game_ini |    00002051  _game_boo
-     00002C79  _game_ste |    00002F42  _sound_in |    00002F5D  _sound_up
-     00003075  _bg_tile_ |    000032B5  _hud_tile |    000034B5  _sprite_t
-     00003605  _set_spri |    0000360A  _set_bkg_ |    0000360D  .set_pale
-     0000362D  _set_spri |    00003632  _set_bkg_ |    00003635  .set_pale
-     0000364F  ___memcpy |    0000364F  _memcpy  
+     00000B5F  _main     |    00000F03  _river_ge |    00000F25  _river_ge
+     00000F64  _river_ge |    0000117B  _river_ge |    00001517  _river_ro
+     00001547  _river_bu |    00001F61  _game_ini |    0000213A  _game_boo
+     00002D62  _game_ste |    0000302B  _sound_in |    00003046  _sound_up
+     0000315E  _bg_tile_ |    0000339E  _hud_tile |    0000359E  _sprite_t
+     000036EE  _set_spri |    000036F3  _set_bkg_ |    000036F6  .set_pale
+     00003716  _set_spri |    0000371B  _set_bkg_ |    0000371E  .set_pale
+     00003738  ___memcpy |    00003738  _memcpy  
 ASxxxx Linker V05.50.4-SDLD,  page 4.
 Hexadecimal  [32-Bits]
 
@@ -264,24 +264,24 @@ Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
 --------------------       ----        ----        ------- ----- ------------
-_HOME                  00003681    0000017B =         379. bytes (REL,CON)
+_HOME                  0000376A    0000017B =         379. bytes (REL,CON)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
-     00003681  _set_win_ |    00003695  _set_tile |    0000369A  _set_bkg_
-     0000369A  _set_win_ |    000036A2  _set_spri |    000036D2  .padup   
-     000036D2  _waitpadu |    000036E2  .jpad     |    000036E2  _joypad  
-     0000370A  _waitpad  |    0000370B  .wait_pad |    00003712  _memset  
-     00003735  .display_ |    00003735  _display_ |    0000377C  .add_LCD 
-     0000377C  _add_LCD  |    00003782  .remove_L |    00003782  _remove_L
-     00003788  _set_bkg_ |    0000379C  .set_xy_w |    000037A5  .set_xy_b
-     000037B4  .set_xy_t
+     0000376A  _set_win_ |    0000377E  _set_tile |    00003783  _set_bkg_
+     00003783  _set_win_ |    0000378B  _set_spri |    000037BB  .padup   
+     000037BB  _waitpadu |    000037CB  .jpad     |    000037CB  _joypad  
+     000037F3  _waitpad  |    000037F4  .wait_pad |    000037FB  _memset  
+     0000381E  .display_ |    0000381E  _display_ |    00003865  .add_LCD 
+     00003865  _add_LCD  |    0000386B  .remove_L |    0000386B  _remove_L
+     00003871  _set_bkg_ |    00003885  .set_xy_w |    0000388E  .set_xy_b
+     0000389D  .set_xy_t
 ASxxxx Linker V05.50.4-SDLD,  page 23.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
 --------------------       ----        ----        ------- ----- ------------
-_INITIALIZER           000037FC    00000007 =           7. bytes (REL,CON)
+_INITIALIZER           000038E5    00000007 =           7. bytes (REL,CON)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
@@ -290,17 +290,17 @@ Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
 --------------------       ----        ----        ------- ----- ------------
-_GSINIT                00003803    0000000D =          13. bytes (REL,CON)
+_GSINIT                000038EC    0000000D =          13. bytes (REL,CON)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
-     00003803  gsinit   
+     000038EC  gsinit   
 ASxxxx Linker V05.50.4-SDLD,  page 25.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
 --------------------       ----        ----        ------- ----- ------------
-_GSFINAL               00003810    00000001 =           1. bytes (REL,CON)
+_GSFINAL               000038F9    00000001 =           1. bytes (REL,CON)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
@@ -309,24 +309,25 @@ Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
 --------------------       ----        ----        ------- ----- ------------
-_DATA                  0000C0A0    0000014B =         331. bytes (REL,CON)
+_DATA                  0000C0A0    00000150 =         336. bytes (REL,CON)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      0000C0A0  __cpu     |    0000C0A1  __is_GBA  |    0000C0A2  .mode    
      0000C0A3  .sys_time |    0000C0A3  _sys_time |    0000C0A5  .int_0x40
      0000C0B1  _perf_fra |    0000C0B3  _perf_lag |    0000C0B5  _perf_ly_
-     0000C0B6  _perf_lat |    0000C1E3  .int_0x48
+     0000C0B6  _perf_lat |    0000C0B7  _perf_cos |    0000C0B9  _perf_ctx
+     0000C0BA  _perf_mod |    0000C0BB  _perf_spr |    0000C1E8  .int_0x48
 ASxxxx Linker V05.50.4-SDLD,  page 27.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
 --------------------       ----        ----        ------- ----- ------------
-_INITIALIZED           0000C1EB    00000007 =           7. bytes (REL,CON)
+_INITIALIZED           0000C1F0    00000007 =           7. bytes (REL,CON)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
-     0000C1F1  __map_til
+     0000C1F6  __map_til
 ASxxxx Linker V05.50.4-SDLD,  page 28.
 Hexadecimal  [32-Bits]
 
@@ -352,14 +353,14 @@ _HEADER_LCD0           00000000    00000003 =           3. bytes (ABS,CON)
 Files Linked                              [ module(s) ]
 
 /home/runner/gbdk/lib/gb/crt0.o           [ Runtime ]
-/tmp/lcc23270.o                           [ main ]
-/tmp/lcc23271.o                           [ river_gen ]
-/tmp/lcc23272.o                           [ river_map ]
-/tmp/lcc23273.o                           [ game_logic ]
-/tmp/lcc23274.o                           [ sound ]
-/tmp/lcc23275.o                           [ bg_tiles ]
-/tmp/lcc23276.o                           [ hud_tiles ]
-/tmp/lcc23277.o                           [ sprite_tiles ]
+/tmp/lcc22090.o                           [ main ]
+/tmp/lcc22091.o                           [ river_gen ]
+/tmp/lcc22092.o                           [ river_map ]
+/tmp/lcc22093.o                           [ game_logic ]
+/tmp/lcc22094.o                           [ sound ]
+/tmp/lcc22095.o                           [ bg_tiles ]
+/tmp/lcc22096.o                           [ hud_tiles ]
+/tmp/lcc22097.o                           [ sprite_tiles ]
 
 
 Libraries Linked                          [ object file ]

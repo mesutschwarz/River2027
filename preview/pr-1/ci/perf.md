@@ -2,7 +2,7 @@
 
 | Mode | Loop frames | Lag frames (stutter) | Latest finish scanline | Frames ending in VBlank |
 |---|---|---|---|---|
-| DMG | 3639 | 39 | 143 / 143 | 0 |
-| CGB | 3608 | 42 | 136 / 143 | 2 |
+| DMG | 3612 | 56 | 143 / 143 | 11 |
+| CGB | 3583 | 34 | 141 / 143 | 0 |
 
-Result: **42 lag frame(s) detected**
+Result: **56 lag frame(s) detected**
