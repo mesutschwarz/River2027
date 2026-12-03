@@ -1,8 +1,8 @@
 /* src/main.c - GBDK-2020 hardware loop, VRAM streaming, HUD, OAM, CGB palettes
  *
  * Frame contract (see Technical.md):
- *   Phase A (active display): input, game_step_frame(), build next BG row,
- *            prepare HUD buffers, write shadow_OAM.
+ *   Phase A (active display): input, game_step_frame(), then at most ONE heavy
+ *            job (new block latch / build one BG row / prepare HUD), write shadow_OAM.
  *   Phase B: vsync()  (GBDK VBL ISR copies shadow_OAM via OAM DMA)
  *   Phase C (VBlank): SCY/palette, at most ONE VRAM job group per frame
  *            (BG row [+CGB attrs] and/or bridge clear, otherwise HUD), sound.
@@ -61,7 +61,9 @@ static RiverBlock stream_blk;
 static uint16_t stream_wy;
 static uint8_t stream_tr = 4;
 static uint8_t prebuilt_row[20];
-static uint8_t prebuilt_attr[20];
+static uint8_t prebuilt_pal = 0;
+/* HUD parts prepared in RAM (Phase A) but not yet written to VRAM (Phase C) */
+static uint8_t hud_pending = 0;
 static uint8_t prebuilt_bg_row = 0;
 static uint8_t prebuilt_ready = 0;
 
@@ -100,22 +102,31 @@ static uint8_t wy_to_bg_row(uint16_t block_wy, uint8_t tr)
     return (uint8_t)((13 - (uint8_t)((block_wy >> 3) + tr)) & 31);
 }
 
-static void fill_attr_row(uint8_t *dst, uint8_t pal)
+/* CGB: palette currently stored in the attribute map for each of the 32 BG
+ * rows. The attribute row is only rewritten when the palette changes (once
+ * per section), which keeps the usual VBlank write at 20 bytes on CGB too. */
+static uint8_t bg_row_pal[32];
+static uint8_t attr_buf[20];
+static uint8_t attr_buf_pal = 0xFF;
+
+static void write_bkg_row(uint8_t bg_row, const uint8_t *tiles, uint8_t pal)
 {
     uint8_t i;
-    for (i = 0; i < 20; i++)
-    {
-        dst[i] = pal;
-    }
-}
 
-static void write_bkg_row(uint8_t bg_row, const uint8_t *tiles, const uint8_t *attrs)
-{
-    if (is_cgb)
+    if (is_cgb && bg_row_pal[bg_row] != pal)
     {
+        if (attr_buf_pal != pal)
+        {
+            for (i = 0; i < 20; i++)
+            {
+                attr_buf[i] = pal;
+            }
+            attr_buf_pal = pal;
+        }
         VBK_REG = 1; /* attribute map */
-        set_bkg_tiles(0, bg_row, 20, 1, attrs);
+        set_bkg_tiles(0, bg_row, 20, 1, attr_buf);
         VBK_REG = 0;
+        bg_row_pal[bg_row] = pal;
     }
     set_bkg_tiles(0, bg_row, 20, 1, tiles);
 }
@@ -128,7 +139,6 @@ static uint8_t block_palette(const RiverBlock *b)
 static void draw_all_slots_lcd_off(void)
 {
     uint8_t i, tr;
-    uint8_t attr[20];
     const ActiveBlock *ab;
 
     DISPLAY_OFF;
@@ -139,11 +149,10 @@ static void draw_all_slots_lcd_off(void)
         {
             continue;
         }
-        fill_attr_row(attr, block_palette(&ab->blk));
         for (tr = 0; tr < 4; tr++)
         {
             river_build_tile_row(&ab->blk, tr, row_buf);
-            write_bkg_row(wy_to_bg_row(ab->world_y_bot, tr), row_buf, attr);
+            write_bkg_row(wy_to_bg_row(ab->world_y_bot, tr), row_buf, block_palette(&ab->blk));
         }
     }
     SCY_REG = (uint8_t)(0U - (uint8_t)game.world_y);
@@ -218,8 +227,12 @@ static void prepare_hud_buffers(void)
     uint8_t leading;
     uint8_t d;
     uint8_t v;
+    uint8_t dirty = game.hud_dirty;
 
-    if (game.hud_dirty & HUD_DIRTY_SCORE)
+    game.hud_dirty = 0;
+    hud_pending |= dirty;
+
+    if (dirty & HUD_DIRTY_SCORE)
     {
         leading = 1;
         for (d = 0; d < 6; d++)
@@ -241,11 +254,11 @@ static void prepare_hud_buffers(void)
             }
         }
     }
-    if (game.hud_dirty & HUD_DIRTY_FUEL)
+    if (dirty & HUD_DIRTY_FUEL)
     {
         prepare_fuel_gauge_needle();
     }
-    if (game.hud_dirty & HUD_DIRTY_PLAYER)
+    if (dirty & HUD_DIRTY_PLAYER)
     {
         prepare_player_indicator();
     }
@@ -253,7 +266,7 @@ static void prepare_hud_buffers(void)
 
 static void flush_hud_vblank(void)
 {
-    uint8_t dirty = game.hud_dirty;
+    uint8_t dirty = hud_pending;
     uint8_t ld;
 
     if (!dirty)
@@ -280,7 +293,7 @@ static void flush_hud_vblank(void)
     {
         set_win_tiles(14, 3, 2, 1, hud_player_buf);
     }
-    game.hud_dirty = 0;
+    hud_pending = 0;
 }
 
 static void init_hud_static(void)
@@ -318,25 +331,37 @@ static void init_hud_static(void)
     set_win_tiles(7, 3, 6, 1, copy_row);
 }
 
-static void set_spr(uint8_t idx, uint8_t tile, uint8_t x, uint8_t y, uint8_t flip, uint8_t pal)
-{
-    set_sprite_tile(idx, tile);
-    /* CGB palette in bits 0..2 (ignored on DMG, which keeps OBP0) */
-    set_sprite_prop(idx, (uint8_t)((flip ? S_FLIPX : 0) | pal));
-    move_sprite(idx, (uint8_t)(x + 8), (uint8_t)(y + 16));
-}
+/* Performance: sprites are written straight into GBDK's shadow_OAM (copied to
+ * OAM by the VBL ISR) through a running pointer instead of calling
+ * set_sprite_tile()/set_sprite_prop()/move_sprite() via a 6-argument helper.
+ * prop: S_FLIPX for mirrored objects, CGB palette in bits 0..2 (ignored on DMG). */
+static volatile OAM_item_t *oam;
+
+#define PUT_SPR(tile_, x_, y_, prop_)               \
+    do                                              \
+    {                                               \
+        oam->y = (uint8_t)((uint8_t)(y_) + 16U);    \
+        oam->x = (uint8_t)((uint8_t)(x_) + 8U);     \
+        oam->tile = (uint8_t)(tile_);               \
+        oam->prop = (uint8_t)(prop_);               \
+        oam++;                                      \
+        spr++;                                      \
+    } while (0)
 
 static void render_sprites(void)
 {
     uint8_t spr = 0;
     uint8_t jet_t = SPR_JET_STRAIGHT_T;
     uint8_t jet_b = SPR_JET_STRAIGHT_B;
-    uint8_t jet_flip = 0;
+    uint8_t jet_prop = SPAL_JET;
     uint8_t i, k;
     const ActiveBlock *ab;
-    int16_t sy_bot;
-    uint8_t flip, x, t, y8;
+    uint16_t rel;
+    uint8_t sy_bot;
+    uint8_t x, t, y8, prop;
     uint8_t tl, tr, bl, br, et;
+
+    oam = &shadow_OAM[0];
 
     if (game.game_mode >= 128 && game.game_mode <= MODE_EXPLODING)
     {
@@ -347,14 +372,17 @@ static void render_sprites(void)
     {
         jet_t = SPR_JET_MOVE_T;
         jet_b = SPR_JET_MOVE_B;
-        jet_flip = game.jet_reflect;
+        if (game.jet_reflect)
+        {
+            jet_prop = (uint8_t)(S_FLIPX | SPAL_JET);
+        }
     }
-    set_spr(spr++, jet_t, game.player_x, (uint8_t)(JET_SCREEN_Y - 16), jet_flip, SPAL_JET);
-    set_spr(spr++, jet_b, game.player_x, (uint8_t)(JET_SCREEN_Y - 8), jet_flip, SPAL_JET);
+    PUT_SPR(jet_t, game.player_x, JET_SCREEN_Y - 16, jet_prop);
+    PUT_SPR(jet_b, game.player_x, JET_SCREEN_Y - 8, jet_prop);
 
     if (game.missile_active)
     {
-        set_spr(spr++, SPR_MISSILE, game.missile_x, game.missile_y, 0, SPAL_JET);
+        PUT_SPR(SPR_MISSILE, game.missile_x, game.missile_y, SPAL_JET);
     }
 
     for (i = 0; i < NUM_ACTIVE_BLOCKS; i++)
@@ -365,47 +393,51 @@ static void render_sprites(void)
         {
             continue;
         }
-        sy_bot = (int16_t)(VIEWPORT_HEIGHT - 1) - ((int16_t)(ab->world_y_bot + 4) - (int16_t)game.world_y);
-        if (sy_bot < -8 || sy_bot > VIEWPORT_HEIGHT + 24)
+        /* rel = distance of the entity base above the viewport bottom.
+         * Visible while -8 <= screen y <= VIEWPORT_HEIGHT + 24, i.e.
+         * rel <= 119 or rel >= -25 (unsigned wrap), no 16-bit signed math. */
+        rel = (uint16_t)(ab->world_y_bot + 4U - game.world_y);
+        if (rel > (VIEWPORT_HEIGHT + 7U) && rel < (uint16_t)(0U - 25U))
         {
             continue;
         }
+        sy_bot = (uint8_t)((VIEWPORT_HEIGHT - 1) - (uint8_t)rel);
 
-        flip = ab->blk.obj_dir;
+        prop = ab->blk.obj_dir ? S_FLIPX : 0;
         x = ab->blk.obj_x;
         y8 = (uint8_t)(sy_bot - 8);
 
         if (t == OBJ_PLANE)
         {
-            set_spr(spr++, SPR_PLANE, x, y8, flip, SPAL_ENEMY);
+            PUT_SPR(SPR_PLANE, x, y8, prop | SPAL_ENEMY);
         }
         else if (t == OBJ_HELI0 || t == OBJ_HELI1)
         {
-            set_spr(spr++, (t == OBJ_HELI0) ? SPR_HELI0 : SPR_HELI1, x, y8, flip, SPAL_ENEMY);
+            PUT_SPR((t == OBJ_HELI0) ? SPR_HELI0 : SPR_HELI1, x, y8, prop | SPAL_ENEMY);
         }
         else if (t == OBJ_SHIP)
         {
-            tl = flip ? SPR_SHIP_R : SPR_SHIP_L;
-            tr = flip ? SPR_SHIP_L : SPR_SHIP_R;
-            set_spr(spr++, tl, x, y8, flip, SPAL_ENEMY);
-            set_spr(spr++, tr, (uint8_t)(x + 8), y8, flip, SPAL_ENEMY);
+            tl = prop ? SPR_SHIP_R : SPR_SHIP_L;
+            tr = prop ? SPR_SHIP_L : SPR_SHIP_R;
+            PUT_SPR(tl, x, y8, prop | SPAL_ENEMY);
+            PUT_SPR(tr, x + 8, y8, prop | SPAL_ENEMY);
         }
         else if (t == OBJ_FUEL)
         {
-            set_spr(spr++, SPR_FUEL_T, x, (uint8_t)(sy_bot - 24), 0, SPAL_FUEL);
-            set_spr(spr++, SPR_FUEL_M, x, (uint8_t)(sy_bot - 16), 0, SPAL_FUEL);
-            set_spr(spr++, SPR_FUEL_B, x, y8, 0, SPAL_FUEL);
+            PUT_SPR(SPR_FUEL_T, x, sy_bot - 24, SPAL_FUEL);
+            PUT_SPR(SPR_FUEL_M, x, sy_bot - 16, SPAL_FUEL);
+            PUT_SPR(SPR_FUEL_B, x, y8, SPAL_FUEL);
         }
         else if (t == OBJ_HOUSE)
         {
-            tl = flip ? SPR_HOUSE_TR : SPR_HOUSE_TL;
-            tr = flip ? SPR_HOUSE_TL : SPR_HOUSE_TR;
-            bl = flip ? SPR_HOUSE_BR : SPR_HOUSE_BL;
-            br = flip ? SPR_HOUSE_BL : SPR_HOUSE_BR;
-            set_spr(spr++, tl, x, (uint8_t)(sy_bot - 16), flip, SPAL_HOUSE);
-            set_spr(spr++, tr, (uint8_t)(x + 8), (uint8_t)(sy_bot - 16), flip, SPAL_HOUSE);
-            set_spr(spr++, bl, x, y8, flip, SPAL_HOUSE);
-            set_spr(spr++, br, (uint8_t)(x + 8), y8, flip, SPAL_HOUSE);
+            tl = prop ? SPR_HOUSE_TR : SPR_HOUSE_TL;
+            tr = prop ? SPR_HOUSE_TL : SPR_HOUSE_TR;
+            bl = prop ? SPR_HOUSE_BR : SPR_HOUSE_BL;
+            br = prop ? SPR_HOUSE_BL : SPR_HOUSE_BR;
+            PUT_SPR(tl, x, sy_bot - 16, prop | SPAL_HOUSE);
+            PUT_SPR(tr, x + 8, sy_bot - 16, prop | SPAL_HOUSE);
+            PUT_SPR(bl, x, y8, prop | SPAL_HOUSE);
+            PUT_SPR(br, x + 8, y8, prop | SPAL_HOUSE);
         }
         else
         {
@@ -414,12 +446,12 @@ static void render_sprites(void)
             if (ab->blk.is_road)
             {
                 /* Bridge: Atari TWO_COPIES wide explosion, two copies 16px apart over the bridge */
-                set_spr(spr++, et, 68, y8, 0, SPAL_EXPLOSION);
-                set_spr(spr++, et, 84, y8, 0, SPAL_EXPLOSION);
+                PUT_SPR(et, 68, y8, SPAL_EXPLOSION);
+                PUT_SPR(et, 84, y8, SPAL_EXPLOSION);
             }
             else
             {
-                set_spr(spr++, et, x, y8, 0, SPAL_EXPLOSION);
+                PUT_SPR(et, x, y8, SPAL_EXPLOSION);
             }
         }
         if (spr >= 36)
@@ -428,9 +460,11 @@ static void render_sprites(void)
         }
     }
 
+    /* hide sprites used last frame but not this one (y = 0 is off-screen) */
     for (k = spr; k < prev_spr_count; k++)
     {
-        move_sprite(k, 0, 0);
+        oam->y = 0;
+        oam++;
     }
     prev_spr_count = spr;
 }
@@ -474,6 +508,10 @@ void main(void)
     uint8_t ctx;
 
     is_cgb = (uint8_t)(_cpu == CGB_TYPE);
+    for (ly = 0; ly < 32; ly++)
+    {
+        bg_row_pal[ly] = 0xFF; /* attribute map content unknown */
+    }
 
     DISPLAY_OFF;
     BGP_REG = 0xE4;
@@ -549,20 +587,18 @@ void main(void)
              * spreads the two heaviest jobs over different frames. */
             ctx |= PERF_CTX_ROWBUILD;
             river_build_tile_row(&stream_blk, stream_tr, prebuilt_row);
-            if (is_cgb)
-            {
-                fill_attr_row(prebuilt_attr, block_palette(&stream_blk));
-            }
+            prebuilt_pal = block_palette(&stream_blk);
             prebuilt_bg_row = wy_to_bg_row(stream_wy, stream_tr);
             prebuilt_ready = 1;
             stream_tr++;
         }
-
-        if (game.hud_dirty)
+        else if (game.hud_dirty)
         {
+            /* Third heavy job: HUD buffers only on frames without block
+             * generation or row building (one heavy job per frame). */
             ctx |= PERF_CTX_HUDPREP;
+            prepare_hud_buffers();
         }
-        prepare_hud_buffers();
         render_sprites();
 
         perf_frames++;
@@ -619,7 +655,7 @@ void main(void)
             if (prebuilt_ready)
             {
                 ctx |= PERF_CTX_ROWWRITE;
-                write_bkg_row(prebuilt_bg_row, prebuilt_row, prebuilt_attr);
+                write_bkg_row(prebuilt_bg_row, prebuilt_row, prebuilt_pal);
                 prebuilt_ready = 0;
                 vram_used = 1;
             }
@@ -633,7 +669,7 @@ void main(void)
         /* HUD updates are cosmetic: defer them by a frame when the BG stream
          * already used this VBlank, so VRAM writes never spill into the
          * active display (GBDK would busy-wait on STAT and steal CPU time). */
-        if (!vram_used && game.hud_dirty)
+        if (!vram_used && hud_pending)
         {
             ctx |= PERF_CTX_HUDFLUSH;
             flush_hud_vblank();
