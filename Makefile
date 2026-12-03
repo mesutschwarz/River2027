@@ -49,8 +49,13 @@ test/river_gen_ref.o: test/reference/river_gen_ref.c src/river_gen.h
 		-Driver_gen_next_block=ref_next_block \
 		-Driver_row_width=ref_row_width
 
-test/test_runner: test/test_runner.c test/river_gen_ref.o $(HDRS) src/river_gen.c src/river_map.c src/game_logic.c
-	$(HOSTCC) $(HOST_STRICT) -O2 -Isrc -Itest test/test_runner.c test/river_gen_ref.o -o $@
+test/river_map_ref.o: test/reference/river_map_ref.c src/river_map.h src/river_gen.h
+	$(HOSTCC) -std=c99 -O2 -Isrc -c $< -o $@ \
+		-Driver_build_tile_row=ref_build_tile_row \
+		-Driver_row_width=ref_row_width
+
+test/test_runner: test/test_runner.c test/river_gen_ref.o test/river_map_ref.o $(HDRS) src/river_gen.c src/river_map.c src/game_logic.c
+	$(HOSTCC) $(HOST_STRICT) -O2 -Isrc -Itest test/test_runner.c test/river_gen_ref.o test/river_map_ref.o -o $@
 
 clean:
 	rm -f $(PROJECT) *.o *.lst *.map *.sym *.noi *.ihx *.cdb *.adb

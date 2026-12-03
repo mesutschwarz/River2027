@@ -39,6 +39,14 @@ extern uint8_t _cpu;
 #define HIDE_SPRITES (LCDC_REG &= 0xFD)
 #define SPRITES_8x8 (LCDC_REG &= 0xFB)
 
+typedef struct OAM_item_t
+{
+    uint8_t y, x;
+    uint8_t tile;
+    uint8_t prop;
+} OAM_item_t;
+extern volatile struct OAM_item_t shadow_OAM[];
+
 typedef void (*int_handler)(void);
 void add_VBL(int_handler h);
 void add_LCD(int_handler h);
