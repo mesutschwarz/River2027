@@ -229,12 +229,15 @@ static void setup_section_spawn(GameState *g)
     base.is_bright_green = (uint8_t)(g->gen.level & 1);
     base.obj_dir = 0;
 
+    /* The starting road is drawn with bridge tiles but carries NO collidable
+     * OBJ_BRIDGE entity: the jet sits on it after the scroll-in, and an active
+     * bridge object made the jet explode on the first frame after take-off. */
+    base.obj_type = OBJ_NONE;
+    base.obj_x = 0;
+    base.obj_size = 1;
     for (i = 0; i < NUM_ACTIVE_BLOCKS; i++)
     {
         base.is_road = (uint8_t)((i == NUM_ACTIVE_BLOCKS - 1) ? 1 : 0);
-        base.obj_type = base.is_road ? OBJ_BRIDGE : OBJ_NONE;
-        base.obj_x = base.is_road ? 63 : 0;
-        base.obj_size = base.is_road ? 4 : 1;
         g->slots[i].blk = base;
         g->slots[i].world_y_bot = (uint16_t)((uint16_t)i * BLOCK_HEIGHT);
         g->slots[i].moving = 0;
