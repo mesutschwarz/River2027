@@ -23,6 +23,26 @@ uint16_t perf_frames;     /* main-loop iterations */
 uint16_t perf_lag_frames; /* VBlanks missed because a frame overran */
 uint8_t perf_ly_max;      /* latest scanline at which Phase A finished (0..143) */
 uint8_t perf_late_frames; /* frames where Phase A ended inside VBlank (saturating) */
+/* Per-iteration cost: scanlines from vsync() return (Phase C) to the next vsync()
+ * call (end of Phase A). Budget is 154 lines; more means a dropped frame. */
+uint16_t perf_cost;
+uint8_t perf_ctx;  /* PERF_CTX_* bits for that iteration */
+uint8_t perf_mode; /* game_mode at the end of Phase A */
+uint8_t perf_spr;  /* hardware sprites used */
+
+#define PERF_CTX_NEWBLK 0x01   /* river_gen_next_block() ran this frame */
+#define PERF_CTX_ROWBUILD 0x02 /* river_build_tile_row() ran in Phase A */
+#define PERF_CTX_HUDPREP 0x04  /* HUD buffers were prepared */
+#define PERF_CTX_REDRAW 0x08   /* full LCD-off redraw in Phase C */
+#define PERF_CTX_ROWWRITE 0x10 /* BG row written in Phase C */
+#define PERF_CTX_HUDFLUSH 0x20 /* HUD written in Phase C */
+#define PERF_CTX_BRIDGE 0x40   /* bridge cleared in Phase C */
+
+/* Frame-relative line: 0 at VBlank start (when sys_time increments) .. 153 */
+static uint8_t frame_line(uint8_t ly)
+{
+    return (uint8_t)((ly >= 144) ? (ly - 144) : (ly + 10));
+}
 
 static GameState game;
 static uint8_t row_buf[20];
@@ -449,6 +469,9 @@ void main(void)
     uint8_t vram_used;
     uint16_t now;
     uint16_t last_sys;
+    uint16_t t0_sys;
+    uint8_t t0_line;
+    uint8_t ctx;
 
     is_cgb = (uint8_t)(_cpu == CGB_TYPE);
 
@@ -498,7 +521,12 @@ void main(void)
     perf_lag_frames = 0;
     perf_ly_max = 0;
     perf_late_frames = 0;
+    perf_cost = 0;
+    perf_ctx = 0;
     last_sys = sys_time;
+    t0_sys = sys_time;
+    t0_line = frame_line(LY_REG);
+    ctx = 0;
 
     while (1)
     {
@@ -509,13 +537,17 @@ void main(void)
 
         if (game.new_block_pending)
         {
+            ctx |= PERF_CTX_NEWBLK;
             stream_blk = game.new_block;
             stream_wy = game.new_block_wy;
             stream_tr = 0;
             game.new_block_pending = 0;
         }
-        if (!prebuilt_ready && stream_tr < 4)
+        else if (!prebuilt_ready && stream_tr < 4)
         {
+            /* Never build a row in the same frame as river_gen_next_block():
+             * spreads the two heaviest jobs over different frames. */
+            ctx |= PERF_CTX_ROWBUILD;
             river_build_tile_row(&stream_blk, stream_tr, prebuilt_row);
             if (is_cgb)
             {
@@ -526,11 +558,20 @@ void main(void)
             stream_tr++;
         }
 
+        if (game.hud_dirty)
+        {
+            ctx |= PERF_CTX_HUDPREP;
+        }
         prepare_hud_buffers();
         render_sprites();
 
         perf_frames++;
         ly = LY_REG;
+        now = sys_time;
+        perf_cost = (uint16_t)((uint16_t)(now - t0_sys) * 154U + frame_line(ly) - t0_line);
+        perf_ctx = ctx;
+        perf_mode = game.game_mode;
+        perf_spr = prev_spr_count;
         if (ly < 144)
         {
             if (ly > perf_ly_max)
@@ -551,6 +592,9 @@ void main(void)
         update_bridge_flash();
 
         now = sys_time;
+        t0_sys = now;
+        t0_line = frame_line(LY_REG);
+        ctx = 0;
         if ((uint16_t)(now - last_sys) > 1U)
         {
             perf_lag_frames = (uint16_t)(perf_lag_frames + (uint16_t)(now - last_sys) - 1U);
@@ -560,23 +604,28 @@ void main(void)
         vram_used = 0;
         if (game.full_redraw_needed)
         {
+            ctx |= PERF_CTX_REDRAW;
             draw_all_slots_lcd_off();
             game.full_redraw_needed = 0;
             stream_tr = 4;
             prebuilt_ready = 0;
             last_sys = sys_time; /* LCD off pauses VBlank: not a lag frame */
-            vram_used = 1;       /* LCD is back on in active display: HUD next frame */
+            t0_sys = sys_time;
+            t0_line = frame_line(LY_REG);
+            vram_used = 1; /* LCD is back on in active display: HUD next frame */
         }
         else
         {
             if (prebuilt_ready)
             {
+                ctx |= PERF_CTX_ROWWRITE;
                 write_bkg_row(prebuilt_bg_row, prebuilt_row, prebuilt_attr);
                 prebuilt_ready = 0;
                 vram_used = 1;
             }
             if (game.bridge_destroyed_flag)
             {
+                ctx |= PERF_CTX_BRIDGE;
                 clear_bridge_in_vram(game.destroyed_bridge_wy);
                 vram_used = 1;
             }
@@ -584,8 +633,9 @@ void main(void)
         /* HUD updates are cosmetic: defer them by a frame when the BG stream
          * already used this VBlank, so VRAM writes never spill into the
          * active display (GBDK would busy-wait on STAT and steal CPU time). */
-        if (!vram_used)
+        if (!vram_used && game.hud_dirty)
         {
+            ctx |= PERF_CTX_HUDFLUSH;
             flush_hud_vblank();
         }
 
