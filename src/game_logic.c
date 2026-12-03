@@ -706,6 +706,8 @@ static uint8_t check_collisions(GameState *g, uint8_t old_fuel_bin)
     uint8_t ex0;
     uint8_t ex1;
     uint8_t mdy;
+    uint8_t jet_in_blk;
+    uint8_t mis_in_blk;
 
     jet_wy_bot = (uint16_t)(g->world_y + (uint16_t)(VIEWPORT_HEIGHT - 1 - JET_SCREEN_Y));
     jet_wy_top = (uint16_t)(jet_wy_bot + JET_HEIGHT - 1);
@@ -723,8 +725,18 @@ static uint8_t check_collisions(GameState *g, uint8_t old_fuel_bin)
         b_bot = ab->world_y_bot;
         b_top = (uint16_t)(b_bot + BLOCK_HEIGHT - 1);
 
+        /* Performance: entities live inside their block (b_bot+4 .. b_bot+28),
+         * so a block the jet does not overlap and the missile is not in can
+         * produce no collision at all. Skips 3-4 of the 6 blocks per frame. */
+        jet_in_blk = (uint8_t)(jet_wy_top >= b_bot && jet_wy_bot <= b_top);
+        mis_in_blk = (uint8_t)(g->missile_active && mis_wy >= b_bot && mis_wy <= b_top);
+        if (!jet_in_blk && !mis_in_blk)
+        {
+            continue;
+        }
+
         /* Jet vs. playfield */
-        if (jet_wy_top >= b_bot && jet_wy_bot <= b_top)
+        if (jet_in_blk)
         {
             ov_bot = (jet_wy_bot > b_bot) ? jet_wy_bot : b_bot;
             ov_top = (jet_wy_top < b_top) ? jet_wy_top : b_top;
@@ -741,7 +753,7 @@ static uint8_t check_collisions(GameState *g, uint8_t old_fuel_bin)
         }
 
         /* Missile vs. entities & playfield */
-        if (g->missile_active && mis_wy >= b_bot && mis_wy <= b_top)
+        if (mis_in_blk)
         {
             t = ab->blk.obj_type;
             if (t >= OBJ_PLANE && t != OBJ_HOUSE)
@@ -784,7 +796,7 @@ static uint8_t check_collisions(GameState *g, uint8_t old_fuel_bin)
 
         /* Jet vs. entities */
         t = ab->blk.obj_type;
-        if (t >= OBJ_PLANE && t != OBJ_HOUSE)
+        if (jet_in_blk && t >= OBJ_PLANE && t != OBJ_HOUSE)
         {
             ent_bot = (uint16_t)(b_bot + 4);
             ent_top = (uint16_t)(ent_bot + obj_height(t));
