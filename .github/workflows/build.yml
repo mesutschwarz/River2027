@@ -1,0 +1,188 @@
+name: Build, test & publish
+
+# - Every push / PR: host regression tests, GBDK-2020 ROM build, headless
+#   frame-timing profile (PyBoy) and a playable web build (binjgb wasm).
+# - main            -> published to the root of the gh-pages branch (GitHub Pages)
+# - pull request N  -> published to gh-pages/preview/pr-N/ and linked in a PR comment
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GBDK_VERSION: "4.6.0"
+  GBDK_SHA256: "c033dac026b99c080f07c2a659eb25976f65ca114cb15d1570bbb23c99c27e35"
+  BINJGB_COMMIT: "666cb0c8cd52b9a34fcea8f4b3ff00f26dcba447"
+  PYBOY_VERSION: "2.9.0"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        # explicit bash => "-eo pipefail": a failing command piped into tee fails the step
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Host regression tests (make test)
+        run: make test 2>&1 | tee ci-test.log
+
+      - name: Cache GBDK-2020
+        id: gbdk-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/gbdk
+          key: gbdk-${{ env.GBDK_VERSION }}-linux64
+
+      - name: Install GBDK-2020 ${{ env.GBDK_VERSION }}
+        if: steps.gbdk-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o gbdk.tar.gz "https://github.com/gbdk-2020/gbdk-2020/releases/download/${GBDK_VERSION}/gbdk-linux64.tar.gz"
+          echo "${GBDK_SHA256}  gbdk.tar.gz" | sha256sum -c -
+          tar -xzf gbdk.tar.gz -C "$HOME"
+          rm gbdk.tar.gz
+
+      - name: Build ROM
+        run: |
+          make GBDK_HOME="$HOME/gbdk" 2>&1 | tee ci-build.log
+          ls -l river_raid.gb
+          test "$(stat -c %s river_raid.gb)" -ge 32768
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Frame-timing profile (PyBoy, DMG + CGB)
+        id: profile
+        continue-on-error: true
+        run: |
+          python -m pip install --quiet "pyboy==${PYBOY_VERSION}" pillow
+          python tools/profile_rom.py river_raid.gb river_raid.noi ci-out 2>&1 | tee ci-profile.log
+
+      - name: Assemble web player (binjgb)
+        run: |
+          set -e
+          mkdir -p _site
+          cp web/index.html web/play.html _site/
+          cp river_raid.gb river_raid.map river_raid.noi _site/
+          base="https://raw.githubusercontent.com/binji/binjgb/${BINJGB_COMMIT}"
+          for f in docs/binjgb.js docs/binjgb.wasm docs/simple.js docs/simple.css LICENSE; do
+            curl -fsSL -o "_site/$(basename "$f")" "$base/$f"
+          done
+          mv _site/LICENSE _site/BINJGB-LICENSE.txt
+          sed -i "s|^const ROM_FILENAME = .*|const ROM_FILENAME = 'river_raid.gb';|" _site/simple.js
+          grep -q "const ROM_FILENAME = 'river_raid.gb';" _site/simple.js
+          build_info="${GITHUB_SHA::7} ($(date -u +'%Y-%m-%d %H:%M UTC'), GBDK ${GBDK_VERSION})"
+          sed -i "s|__BUILD_INFO__|${build_info}|" _site/index.html
+          if [ -d ci-out ]; then cp -r ci-out _site/ci; fi
+          touch _site/.nojekyll
+          ls -la _site
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: river_raid-${{ github.sha }}
+          path: |
+            _site
+            ci-*.log
+
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "## River Raid GB build"
+            echo
+            echo '```'
+            tail -n 40 ci-test.log 2>/dev/null || true
+            echo '```'
+            if [ -f ci-out/perf.md ]; then cat ci-out/perf.md; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish to gh-pages
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -e
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --heads "$remote" gh-pages >/dev/null 2>&1; then
+            git clone --depth 1 --branch gh-pages "$remote" pages
+          else
+            mkdir pages
+            git -C pages init -b gh-pages
+            git -C pages remote add origin "$remote"
+          fi
+          if [ -n "$PR_NUMBER" ]; then
+            dest="pages/preview/pr-${PR_NUMBER}"
+            rm -rf "$dest"
+            mkdir -p "$dest"
+            cp -r _site/. "$dest/"
+          else
+            find pages -mindepth 1 -maxdepth 1 ! -name .git ! -name preview -exec rm -rf {} +
+            cp -r _site/. pages/
+          fi
+          touch pages/.nojekyll
+          cd pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Nothing to publish"
+          else
+            git commit -m "Publish ${GITHUB_SHA::7} (${GITHUB_REF_NAME})"
+            git push origin gh-pages
+          fi
+
+      - name: Comment on PR
+        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          owner="${GITHUB_REPOSITORY%%/*}"
+          repo="${GITHUB_REPOSITORY#*/}"
+          {
+            echo "## CI result for ${GITHUB_SHA::7}: ${JOB_STATUS}"
+            echo
+            echo "<details><summary>Host tests (make test)</summary>"
+            echo
+            echo '```'
+            tail -n 60 ci-test.log 2>/dev/null || echo "(no log)"
+            echo '```'
+            echo "</details>"
+            echo
+            if [ -f ci-build.log ]; then
+              echo "<details><summary>GBDK build log (tail)</summary>"
+              echo
+              echo '```'
+              tail -n 60 ci-build.log
+              echo '```'
+              echo "</details>"
+              echo
+            fi
+            if [ -f ci-out/perf.md ]; then
+              cat ci-out/perf.md
+            elif [ -f ci-profile.log ]; then
+              echo '```'
+              tail -n 40 ci-profile.log
+              echo '```'
+            fi
+            echo
+            echo "Preview (once GitHub Pages is enabled for the gh-pages branch): https://${owner}.github.io/${repo}/preview/pr-${PR_NUMBER}/"
+          } > comment.md
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file comment.md

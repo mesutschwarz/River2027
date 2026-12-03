@@ -12,6 +12,33 @@
 #define BLOCK_HEIGHT 32
 #define INTRO_SCROLL_VAL 48
 
+/* world_y rebase (see CHANGELOG / Technical.md 4.B): once world_y reaches
+ * WORLD_Y_REBASE_AT, WORLD_Y_REBASE_BY is subtracted from every world
+ * coordinate. 0x8000 is a multiple of 256 (BG ring) and 32 (block height),
+ * so SCY and wy_to_bg_row() are unaffected. */
+#define WORLD_Y_REBASE_AT 0xC000U
+#define WORLD_Y_REBASE_BY 0x8000U
+
+/* hud_dirty bits */
+#define HUD_DIRTY_SCORE 0x01
+#define HUD_DIRTY_FUEL 0x02
+#define HUD_DIRTY_LIVES 0x04
+#define HUD_DIRTY_PLAYER 0x08
+#define HUD_DIRTY_ALL 0x0F
+
+/* score_digits[] value rendered as '!' (Atari MaxOut "!!!!!!") */
+#define SCORE_DIGIT_BANG 0xFF
+
+/* sfx_events bits (consumed by sound.c, cleared every frame by game_step_frame) */
+#define SFX_FIRE 0x01
+#define SFX_ENEMY_HIT 0x02
+#define SFX_JET_CRASH 0x04
+#define SFX_REFUEL 0x08
+#define SFX_BONUS_LIFE 0x10
+#define SFX_BRIDGE_HIT 0x20
+
+#define MAX_PLAYERS 2
+
 typedef struct
 {
     RiverBlock blk;
@@ -29,6 +56,20 @@ typedef enum
     MODE_EXPLODING = 223,   /* 0xDF counts 223 -> 128 */
     MODE_GAME_OVER = 255
 } GameModeState;
+
+/* Per-player state swapped in 2-player mode (Atari SwapPlayers). */
+typedef struct
+{
+    uint8_t level;
+    uint8_t random_lo_save;
+    uint8_t random_hi_save;
+    uint8_t random_lo_save2;
+    uint8_t random_hi_save2;
+    uint8_t lives;
+    uint8_t score_digits[6];
+    uint8_t initial_spawn;
+    uint8_t out; /* 1 = this player's game is over */
+} PlayerState;
 
 typedef struct
 {
@@ -55,7 +96,7 @@ typedef struct
     uint8_t fuel_lo;
     uint8_t lives;
     uint8_t score_digits[6]; /* [0]=100k .. [5]=1, avoids 32-bit div on SM83 */
-    uint8_t hud_dirty;       /* bit0=score, bit1=fuel, bit2=lives */
+    uint8_t hud_dirty;       /* HUD_DIRTY_* bits */
 
     uint8_t frame_cnt;
     uint8_t rng8;
@@ -64,6 +105,17 @@ typedef struct
     uint8_t bridge_destroyed_flag;
     uint16_t destroyed_bridge_wy;
 
+    /* Title / player selection and 2-player alternation */
+    uint8_t attract;     /* 1 = title state: START begins, SELECT picks 1P/2P */
+    uint8_t num_players; /* 1 or 2 */
+    uint8_t cur_player;  /* 0 or 1 */
+    uint8_t maxed_out;   /* 1 = score passed 999,990 ("!!!!!!") */
+    PlayerState players[MAX_PLAYERS];
+
+    /* Sound events raised this frame (SFX_* bits) */
+    uint8_t sfx_events;
+    uint8_t refueling; /* 1 while the jet overlaps a fuel depot */
+
     /* Streaming flags for main.c (1 tile row/frame during scroll, full redraw on respawn) */
     uint8_t full_redraw_needed;
     uint8_t new_block_pending;
@@ -71,6 +123,9 @@ typedef struct
     uint16_t new_block_wy;
 } GameState;
 
+/* Power-on: draws the first section and waits in the title state. */
+void game_boot(GameState *g);
+/* Starts a new game for g->num_players players. */
 void game_init(GameState *g);
 void game_step_frame(GameState *g, uint8_t joy, uint8_t prev_joy);
 

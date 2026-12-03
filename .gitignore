@@ -1,0 +1,23 @@
+# Build outputs (CI builds the ROM; download it from the Pages site or the workflow artifacts)
+*.gb
+*.gbc
+*.ihx
+*.map
+*.noi
+*.sym
+*.cdb
+*.adb
+*.lst
+*.o
+*.asm
+*.rel
+test/test_runner
+
+# CI / tooling output
+_site/
+ci-out/
+__pycache__/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db

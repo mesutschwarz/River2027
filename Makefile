@@ -1,23 +1,63 @@
 # GBDK-2020 Makefile for River Raid GB
+#
+#   make          build river_raid.gb (needs GBDK-2020 4.2+ in $(GBDK_HOME))
+#   make test     host-side regression tests (gcc / clang, no GBDK needed)
+#   make clean    remove build outputs
+
 GBDK_HOME ?= /opt/gbdk
 LCC = $(GBDK_HOME)/bin/lcc
+HOSTCC ?= gcc
 
 PROJECT = river_raid.gb
-CFLAGS  = -Wa-l -Wl-m -Wl-j
+
+# -Wa-l      assembler listings       -Wl-m / -Wl-j  .map and .noi symbol files
+# -Wm-yc     CGB compatible header (still runs on DMG, colour on GBC)
+# -Wm-yn...  cartridge title
+CFLAGS = -Wa-l -Wl-m -Wl-j -Wm-yc -Wm-ynRIVERRAID
 
 SRCS = \
 	src/main.c \
 	src/river_gen.c \
 	src/river_map.c \
 	src/game_logic.c \
+	src/sound.c \
 	src/assets/bg_tiles.c \
 	src/assets/hud_tiles.c \
 	src/assets/sprite_tiles.c
 
+HDRS = $(wildcard src/*.h src/assets/*.h)
+
+HOST_STRICT = -std=c89 -pedantic -Wall -Wextra -Werror
+
+.PHONY: all test clean
+
 all: $(PROJECT)
 
-$(PROJECT): $(SRCS)
+$(PROJECT): $(SRCS) $(HDRS)
 	$(LCC) $(CFLAGS) -o $(PROJECT) $(SRCS)
 
+test: test/test_runner
+	./test/test_runner
+	$(HOSTCC) $(HOST_STRICT) -Wno-main -fsyntax-only -Isrc -Itest src/main.c src/sound.c
+	@echo "main.c / sound.c: strict C89 syntax check OK"
+
+test/river_gen_ref.o: test/reference/river_gen_ref.c src/river_gen.h
+	$(HOSTCC) -std=c99 -O2 -Isrc -c $< -o $@ \
+		-Driver_gen_init_new_game=ref_init_new_game \
+		-Driver_gen_restart_section=ref_restart_section \
+		-Driver_gen_on_player_crash=ref_on_player_crash \
+		-Driver_gen_next_block=ref_next_block \
+		-Driver_row_width=ref_row_width
+
+test/river_map_ref.o: test/reference/river_map_ref.c src/river_map.h src/river_gen.h
+	$(HOSTCC) -std=c99 -O2 -Isrc -c $< -o $@ \
+		-Driver_build_tile_row=ref_build_tile_row \
+		-Driver_row_width=ref_row_width
+
+test/test_runner: test/test_runner.c test/river_gen_ref.o test/river_map_ref.o $(HDRS) src/river_gen.c src/river_map.c src/game_logic.c
+	$(HOSTCC) $(HOST_STRICT) -O2 -Isrc -Itest test/test_runner.c test/river_gen_ref.o test/river_map_ref.o -o $@
+
 clean:
-	rm -f $(PROJECT) *.o *.lst *.map *.sym *.noi *.ihx src/*.o src/*.lst src/*.asm src/*.sym src/assets/*.o src/assets/*.lst src/assets/*.asm src/assets/*.sym
+	rm -f $(PROJECT) *.o *.lst *.map *.sym *.noi *.ihx *.cdb *.adb
+	rm -f src/*.o src/*.lst src/*.asm src/*.sym src/assets/*.o src/assets/*.lst src/assets/*.asm src/assets/*.sym
+	rm -f test/test_runner test/*.o
