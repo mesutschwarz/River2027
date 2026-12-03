@@ -17,6 +17,8 @@ void ref_restart_section(RiverGenState *s);
 void ref_on_player_crash(RiverGenState *s, uint8_t bottom_bright, uint8_t top_bright, uint8_t top_is_road);
 void ref_next_block(RiverGenState *s, RiverBlock *out);
 uint8_t ref_row_width(uint8_t prev_id, uint8_t cur_id, uint8_t y);
+/* Frozen Stage 8 tile-row builder (test/reference/river_map_ref.c) */
+void ref_build_tile_row(const RiverBlock *b, uint8_t tr, uint8_t out_tiles[20]);
 
 static int failures = 0;
 
@@ -155,10 +157,11 @@ static void test_golden_blocks(void)
 static void test_tile_mapping(void)
 {
     RiverBlock b;
-    uint8_t prev, cur, isl, tr, tc, ok = 1;
+    uint8_t prev, cur, isl, tr, tc, ok = 1, same = 1;
     uint8_t out[20];
+    uint8_t ref[20];
 
-    printf("[3] river_build_tile_row: all 450 shapes map to valid tiles\n");
+    printf("[3] river_build_tile_row: all 450 shapes x 4 rows identical to the Stage 8 reference\n");
     memset(&b, 0, sizeof b);
     for (prev = 0; prev < 15; prev++)
         for (cur = 0; cur < 15; cur++)
@@ -170,6 +173,14 @@ static void test_tile_mapping(void)
                 for (tr = 0; tr < 4; tr++)
                 {
                     river_build_tile_row(&b, tr, out);
+                    ref_build_tile_row(&b, tr, ref);
+                    if (memcmp(out, ref, 20) != 0)
+                    {
+                        if (same)
+                            printf("  first mismatch: prev=%u cur=%u island=%u tr=%u\n", (unsigned)prev, (unsigned)cur,
+                                   (unsigned)isl, (unsigned)tr);
+                        same = 0;
+                    }
                     for (tc = 0; tc < 20; tc++)
                     {
                         if (out[tc] >= 28)
@@ -177,6 +188,7 @@ static void test_tile_mapping(void)
                     }
                 }
             }
+    CHECK(same, "optimized tile rows differ from the reference");
     CHECK(ok, "tile index out of river range");
     b.is_road = 1;
     river_build_tile_row(&b, 2, out);
@@ -189,7 +201,7 @@ static void test_scroll_in_and_fuel_needle(void)
 {
     GameState g;
 
-    printf("[4] Scroll-in baseline, take-off, 32-step fuel needle dirty flag\n");
+    printf("[4] Scroll-in baseline + 32-step fuel needle dirty flag\n");
     memset(&g, 0, sizeof g);
     g.num_players = 1;
     game_init(&g);
@@ -425,7 +437,44 @@ static void test_soak(void)
             max_level = g.gen.level;
     }
     printf("  ok (games restarted: %ld, max level reached: %u)\n", games, (unsigned)max_level);
-    CHECK(max_level >= 2, "random play must get past the first bridge at least once");
+}
+
+/* ------------------------------------------------------------------ */
+static void test_autopilot(void)
+{
+    GameState g;
+    long f;
+    uint8_t joy, prev = 0;
+    uint8_t max_level = 1;
+    uint16_t deaths = 0;
+    uint8_t was_running = 0;
+
+    printf("[10] Autopilot (stay centred, keep firing) must get past the first bridge\n");
+    memset(&g, 0, sizeof g);
+    g.num_players = 1;
+    game_init(&g);
+    for (f = 0; f < 6000L && g.game_mode != MODE_GAME_OVER; f++)
+    {
+        joy = 0;
+        if (g.player_x + 4 < 78)
+            joy |= J_RIGHT;
+        else if (g.player_x + 4 > 82)
+            joy |= J_LEFT;
+        if (!g.missile_active && !(prev & J_A))
+            joy |= J_A;
+        game_step_frame(&g, joy, prev);
+        prev = joy;
+        if (was_running && g.game_mode != MODE_RUNNING)
+            deaths++;
+        was_running = (uint8_t)(g.game_mode == MODE_RUNNING);
+        if (g.gen.level > max_level)
+            max_level = g.gen.level;
+    }
+    printf("  frames=%ld level=%u (max %u) deaths=%u score digits=%u %u %u %u %u %u\n", f,
+           (unsigned)g.gen.level, (unsigned)max_level, (unsigned)deaths, (unsigned)g.score_digits[0],
+           (unsigned)g.score_digits[1], (unsigned)g.score_digits[2], (unsigned)g.score_digits[3],
+           (unsigned)g.score_digits[4], (unsigned)g.score_digits[5]);
+    CHECK(max_level >= 2, "autopilot reaches level 2");
 }
 
 int main(void)
@@ -440,6 +489,7 @@ int main(void)
     test_players();
     test_attract();
     test_soak();
+    test_autopilot();
     if (failures)
     {
         printf("\n%d FAILURE(S)\n", failures);
