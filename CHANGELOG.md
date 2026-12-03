@@ -109,7 +109,7 @@ Stage 8 project described in `Technical.md`.
   binjgb WebAssembly emulator (pinned commit), artifacts, job summary, PR comment,
   publishing to the `gh-pages` branch (`main` at the root, PRs under `preview/pr-N/`).
 - **Web player** (`web/index.html`, `web/play.html`): play the ROM in the browser
-  with keyboard or touch controls, ROM download link.
+  with keyboard controls (binjgb), ROM download link.
 - `.gitignore` for build outputs and OS files.
 
 ### Changed

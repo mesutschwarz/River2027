@@ -78,7 +78,7 @@ See [`CHANGELOG.md`](CHANGELOG.md) for every change, fix and feature.
 | **SELECT** | Title / game over: toggle **1P / 2P**. In flight: toggle **Guided Missile** (Novice, default ON) vs. **Straight Missile** (Expert) |
 | **START** | Title / game over: start a new game |
 
-Web player keyboard: arrows = D-Pad, **X** = A, **Z** = B, **Enter** = START, **Tab** = SELECT (touch buttons on mobile).
+Web player keyboard: arrows = D-Pad, **X** = A, **Z** = B, **Enter** = START, **Tab** = SELECT.
 
 ---
 
@@ -145,7 +145,8 @@ Plus a strict C89 syntax check of `main.c` and `sound.c`.
 
 ```bash
 pip install pyboy
-python tools/profile_rom.py river_raid.gb --frames 3600 --out ci-out
+python tools/profile_rom.py river_raid.gb river_raid.noi ci-out --frames 3600
+# optional: --max-lag 0 makes the script fail when any lag frame is detected
 ```
 
 ---
@@ -405,7 +406,7 @@ All 2bpp graphics follow standard DMG palette indices (`BGP_REG = 0xE4`, `OBP0_R
 
 ### 5.7 `sound.h / .c` — Sound Effects
 
-`game_step_frame()` sets `GameState.sfx_events` bits; `main.c` passes them to `sound_update()` once per frame:
+`game_step_frame()` sets `GameState.sfx_events` bits; `main.c` calls `sound_update(&game)` once per frame:
 
 | Channel | Use |
 |---|---|
@@ -459,7 +460,7 @@ After any change run `make test`; CI also re-profiles the ROM and shows whether 
 
 All three are implemented (see [5.7](#57-soundh--c--sound-effects), [4.2](#42-memory-vram--tile-layout) and [5.4](#54-game_logich--c--physics-enemies-collisions--scoring)):
 - **Sound**: tweak the register values per effect in `src/sound.c`.
-- **CGB palettes**: edit the palette tables at the top of `src/main.c` (bright/dark green river, HUD, sprite palettes).
+- **CGB palettes**: edit `bg_palettes[]` (bright/dark green river, HUD) and the sprite palette tables near the top of `src/main.c`.
 - **2 players**: `PlayerState players[2]` holds `{ level, Save, Save2, lives, score_digits[6], initial_spawn, out }`; the swap happens in `finish_explosion()`.
 
 ---
