@@ -1,0 +1,447 @@
+/* test/test_runner.c - host-side regression tests (run with `make test`).
+ *
+ * The production sources are #included directly so static helpers can be
+ * unit-tested. Compiled with: -std=c89 -pedantic -Wall -Wextra -Werror
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../src/river_gen.c"
+#include "../src/river_map.c"
+#include "../src/game_logic.c"
+
+/* Frozen reference generator (test/reference/river_gen_ref.c, symbols renamed) */
+void ref_init_new_game(RiverGenState *s);
+void ref_restart_section(RiverGenState *s);
+void ref_on_player_crash(RiverGenState *s, uint8_t bottom_bright, uint8_t top_bright, uint8_t top_is_road);
+void ref_next_block(RiverGenState *s, RiverBlock *out);
+uint8_t ref_row_width(uint8_t prev_id, uint8_t cur_id, uint8_t y);
+
+static int failures = 0;
+
+#define CHECK(cond, msg)                                                      \
+    do                                                                        \
+    {                                                                         \
+        if (!(cond))                                                          \
+        {                                                                     \
+            printf("  FAIL %s:%d: %s  [%s]\n", __FILE__, __LINE__, msg, #cond); \
+            failures++;                                                       \
+        }                                                                     \
+    } while (0)
+
+static uint32_t lcg_state = 12345u;
+static uint32_t lcg(void)
+{
+    lcg_state = lcg_state * 1103515245u + 12345u;
+    return (lcg_state >> 16) & 0x7FFF;
+}
+
+static const char *obj_name(uint8_t t)
+{
+    static const char *names[11] = {"NONE", "EXPL1", "EXPL2", "EXPL3", "PLANE", "HELI0",
+                                    "HELI1", "SHIP", "BRIDGE", "HOUSE", "FUEL"};
+    return (t <= 10) ? names[t] : "?";
+}
+
+static void step_n(GameState *g, uint16_t n, uint8_t joy)
+{
+    uint16_t i;
+    for (i = 0; i < n; i++)
+    {
+        game_step_frame(g, joy, 0);
+    }
+}
+
+/* ------------------------------------------------------------------ */
+static void test_reference_equivalence(void)
+{
+    RiverGenState a, b;
+    RiverBlock x, y;
+    long i;
+    unsigned p, q, r;
+
+    printf("[1] river_gen.c vs frozen reference (3,000,000 blocks + random crashes)\n");
+    for (p = 0; p < 16; p++)
+        for (q = 0; q < 16; q++)
+            for (r = 0; r < 16; r++)
+                CHECK(river_row_width((uint8_t)p, (uint8_t)q, (uint8_t)r) == ref_row_width((uint8_t)p, (uint8_t)q, (uint8_t)r),
+                      "river_row_width mismatch");
+
+    memset(&a, 0, sizeof a);
+    memset(&b, 0, sizeof b);
+    river_gen_init_new_game(&a);
+    ref_init_new_game(&b);
+    for (i = 0; i < 3000000L; i++)
+    {
+        river_gen_next_block(&a, &x);
+        ref_next_block(&b, &y);
+        if (memcmp(&a, &b, sizeof a) != 0 || memcmp(&x, &y, sizeof x) != 0)
+        {
+            printf("  FAIL: generator diverged at block %ld\n", i);
+            failures++;
+            return;
+        }
+        if ((lcg() & 63) == 0)
+        {
+            p = lcg() & 1;
+            q = lcg() & 1;
+            r = lcg() & 1;
+            river_gen_on_player_crash(&a, (uint8_t)p, (uint8_t)q, (uint8_t)r);
+            ref_on_player_crash(&b, (uint8_t)p, (uint8_t)q, (uint8_t)r);
+            river_gen_restart_section(&a);
+            ref_restart_section(&b);
+            if (memcmp(&a, &b, sizeof a) != 0)
+            {
+                printf("  FAIL: crash/restart diverged at block %ld\n", i);
+                failures++;
+                return;
+            }
+        }
+    }
+    printf("  ok (final level %u)\n", (unsigned)a.level);
+}
+
+/* ------------------------------------------------------------------ */
+static void test_golden_blocks(void)
+{
+    static const uint8_t exp_sb[5] = {16, 16, 15, 15, 14};
+    static const uint8_t exp_bp[5] = {2, 1, 2, 1, 2};
+    static const uint8_t exp_t[5] = {OBJ_HOUSE, OBJ_SHIP, OBJ_FUEL, OBJ_HELI0, OBJ_FUEL};
+    static const uint8_t exp_x[5] = {18, 71, 91, 66, 81};
+    static const uint8_t exp_sz[5] = {2, 2, 1, 1, 1};
+    RiverGenState s;
+    RiverBlock b;
+    uint8_t i;
+    long guard;
+    uint8_t island_hi = 0, island_lo = 0;
+
+    printf("[2] Golden values from Technical.md section 5\n");
+    river_gen_init_new_game(&s);
+    for (i = 0; i < 5; i++)
+    {
+        river_gen_next_block(&s, &b);
+        printf("  sb=%2u bp=%u: %-6s x=%3u (%ux, dir=%u)\n", (unsigned)s.section_block, (unsigned)s.block_part,
+               obj_name(b.obj_type), (unsigned)b.obj_x, (unsigned)b.obj_size, (unsigned)b.obj_dir);
+        CHECK(s.section_block == exp_sb[i] && s.block_part == exp_bp[i], "sb/bp sequence");
+        CHECK(b.obj_type == exp_t[i] && b.obj_x == exp_x[i] && b.obj_size == exp_sz[i] && b.obj_dir == 0, "object");
+    }
+
+    /* advance to the first level-2 block */
+    for (guard = 0; guard < 100 && s.level == 1; guard++)
+    {
+        river_gen_next_block(&s, &b);
+    }
+    printf("  level 2 starts: sb=%u bp=%u prev=%u cur=%u %s x=%u\n", (unsigned)s.section_block, (unsigned)s.block_part,
+           (unsigned)b.prev_pat_id, (unsigned)b.cur_pat_id, obj_name(b.obj_type), (unsigned)b.obj_x);
+    CHECK(s.level == 2 && s.section_block == 16 && s.block_part == 2, "level 2 start position");
+    CHECK(b.prev_pat_id == 12 && b.cur_pat_id == 8, "level 2 first transition 12 -> 8");
+    CHECK(b.obj_type == OBJ_HOUSE && b.obj_x == 124, "level 2 first house x=124");
+    for (guard = 0; guard < 40 && s.level == 2; guard++)
+    {
+        river_gen_next_block(&s, &b);
+        if (s.level == 2 && b.is_island)
+        {
+            if (s.section_block == 10 || s.section_block == 11)
+                island_hi = 1;
+            if (s.section_block >= 4 && s.section_block <= 6)
+                island_lo = 1;
+        }
+    }
+    CHECK(island_hi && island_lo, "level 2 islands at sb=11..10 and sb=6..4");
+}
+
+/* ------------------------------------------------------------------ */
+static void test_tile_mapping(void)
+{
+    RiverBlock b;
+    uint8_t prev, cur, isl, tr, tc, ok = 1;
+    uint8_t out[20];
+
+    printf("[3] river_build_tile_row: all 450 shapes map to valid tiles\n");
+    memset(&b, 0, sizeof b);
+    for (prev = 0; prev < 15; prev++)
+        for (cur = 0; cur < 15; cur++)
+            for (isl = 0; isl < 2; isl++)
+            {
+                b.prev_pat_id = prev;
+                b.cur_pat_id = cur;
+                b.is_island = isl;
+                for (tr = 0; tr < 4; tr++)
+                {
+                    river_build_tile_row(&b, tr, out);
+                    for (tc = 0; tc < 20; tc++)
+                    {
+                        if (out[tc] >= 28)
+                            ok = 0;
+                    }
+                }
+            }
+    CHECK(ok, "tile index out of river range");
+    b.is_road = 1;
+    river_build_tile_row(&b, 2, out);
+    CHECK(out[0] == BG_TILE_ROAD_BASE + 2 && out[9] == BG_TILE_BRIDGE_BASE + 2, "road/bridge row");
+    printf("  ok\n");
+}
+
+/* ------------------------------------------------------------------ */
+static void test_scroll_in_and_fuel_needle(void)
+{
+    GameState g;
+
+    printf("[4] Scroll-in baseline + 32-step fuel needle dirty flag\n");
+    memset(&g, 0, sizeof g);
+    g.num_players = 1;
+    game_init(&g);
+    step_n(&g, 79, 0);
+    printf("  after 79 frames: mode=%u world_y=%u lives=%u level=%u\n", (unsigned)g.game_mode,
+           (unsigned)g.world_y, (unsigned)g.lives, (unsigned)g.gen.level);
+    CHECK(g.game_mode == MODE_INTRO_SCROLL, "mode 48 after scroll-in");
+    CHECK(g.world_y == 158, "starting road under the jet (world_y 158)");
+    CHECK(g.lives == 3 && g.gen.level == 1, "lives 3 / level 1");
+
+    game_step_frame(&g, J_UP, 0); /* launch */
+    CHECK(g.game_mode == MODE_RUNNING, "launch");
+
+    g.fuel_hi = 0xF8;
+    g.fuel_lo = 0x10;
+    g.hud_dirty = 0;
+    game_step_frame(&g, 0, 0);
+    CHECK(g.fuel_hi == 0xF7, "fuel drained one step");
+    CHECK((g.hud_dirty & HUD_DIRTY_FUEL) != 0, "needle redraw requested at every fuel_hi>>3 step");
+    printf("  ok\n");
+}
+
+/* ------------------------------------------------------------------ */
+static void test_world_y_rebase(void)
+{
+    GameState g;
+    uint16_t rel[NUM_ACTIVE_BLOCKS];
+    uint8_t rows[NUM_ACTIVE_BLOCKS];
+    uint8_t scy_before;
+    uint8_t i;
+
+    printf("[5] world_y rebase keeps all relative coordinates and BG ring rows\n");
+    memset(&g, 0, sizeof g);
+    g.num_players = 1;
+    game_init(&g);
+    g.game_mode = MODE_RUNNING;
+    g.world_y = 0xBFFF;
+    for (i = 0; i < NUM_ACTIVE_BLOCKS; i++)
+    {
+        g.slots[i].world_y_bot = (uint16_t)(0xBFFF - 56 + 32 * i);
+    }
+    g.destroyed_bridge_wy = g.slots[2].world_y_bot;
+    for (i = 0; i < NUM_ACTIVE_BLOCKS; i++)
+    {
+        rel[i] = (uint16_t)(g.slots[i].world_y_bot - g.world_y);
+        rows[i] = (uint8_t)((g.slots[i].world_y_bot >> 3) & 31);
+    }
+    scy_before = (uint8_t)g.world_y;
+
+    rebase_world(&g);
+
+    CHECK(g.world_y == 0x3FFF, "world_y moved down by 0x8000");
+    CHECK((uint8_t)g.world_y == scy_before, "SCY low byte unchanged");
+    CHECK(g.destroyed_bridge_wy == g.slots[2].world_y_bot, "bridge wy rebased");
+    for (i = 0; i < NUM_ACTIVE_BLOCKS; i++)
+    {
+        CHECK((uint16_t)(g.slots[i].world_y_bot - g.world_y) == rel[i], "slot relative position");
+        CHECK((uint8_t)((g.slots[i].world_y_bot >> 3) & 31) == rows[i], "BG ring row unchanged");
+    }
+
+    /* advance_scroll() triggers the rebase by itself */
+    g.world_y = 0xBFFF;
+    for (i = 0; i < NUM_ACTIVE_BLOCKS; i++)
+    {
+        g.slots[i].world_y_bot = (uint16_t)(0xBFFF - 56 + 32 * i);
+    }
+    g.speed_y = 254;
+    advance_scroll(&g);
+    CHECK(g.world_y < WORLD_Y_REBASE_AT && g.world_y >= 0x4000, "advance_scroll rebases at 0xC000");
+    printf("  ok (world_y now 0x%04X)\n", (unsigned)g.world_y);
+}
+
+/* ------------------------------------------------------------------ */
+static void test_scoring(void)
+{
+    GameState g;
+    static const uint8_t s1[6] = {0, 0, 0, 9, 9, 0};
+    static const uint8_t e1[6] = {0, 0, 1, 0, 2, 0};
+    static const uint8_t s2[6] = {0, 0, 9, 9, 9, 0};
+    static const uint8_t s3[6] = {9, 9, 9, 9, 9, 0};
+    uint8_t i, all_bang = 1;
+
+    printf("[6] Scoring, bonus life and Atari MaxOut (!!!!!!)\n");
+    memset(&g, 0, sizeof g);
+    g.num_players = 1;
+    game_init(&g);
+
+    memcpy(g.score_digits, s1, 6);
+    add_score_tens(&g, 3);
+    CHECK(memcmp(g.score_digits, e1, 6) == 0, "990 + 30 = 1020");
+
+    memcpy(g.score_digits, s2, 6);
+    g.lives = 3;
+    add_score_tens(&g, 50);
+    CHECK(g.lives == 4 && (g.sfx_events & SFX_BONUS_LIFE), "bonus life at 10,000");
+
+    memcpy(g.score_digits, s3, 6);
+    g.game_mode = MODE_RUNNING;
+    add_score_tens(&g, 50);
+    for (i = 0; i < 6; i++)
+    {
+        if (g.score_digits[i] != SCORE_DIGIT_BANG)
+            all_bang = 0;
+    }
+    CHECK(g.maxed_out && all_bang, "score shows !!!!!!");
+    CHECK(g.game_mode == MODE_GAME_OVER && g.lives == 0, "MaxOut ends the game");
+    add_score_tens(&g, 3);
+    CHECK(g.score_digits[0] == SCORE_DIGIT_BANG, "no scoring after MaxOut");
+    printf("  ok\n");
+}
+
+/* ------------------------------------------------------------------ */
+static void kill_and_wait(GameState *g)
+{
+    trigger_player_death(g);
+    step_n(g, 96, 0); /* explosion 223 -> 127 */
+}
+
+static void test_players(void)
+{
+    GameState g;
+
+    printf("[7] 1-player lives / game over and 2-player alternation (SwapPlayers)\n");
+    memset(&g, 0, sizeof g);
+    g.num_players = 1;
+    game_init(&g);
+    step_n(&g, 79, 0);
+    game_step_frame(&g, J_A, 0);
+    kill_and_wait(&g);
+    CHECK(g.game_mode == MODE_SCROLL_IN, "1P respawn");
+    step_n(&g, 79, 0);
+    CHECK(g.lives == 2, "1P life used on respawn");
+    g.lives = 0;
+    game_step_frame(&g, J_A, 0);
+    kill_and_wait(&g);
+    CHECK(g.game_mode == MODE_GAME_OVER, "1P game over at 0 lives");
+    game_step_frame(&g, J_SELECT, 0);
+    CHECK(g.num_players == 2, "SELECT on game over picks 2P");
+    game_step_frame(&g, J_START, 0);
+    CHECK(g.game_mode == MODE_SCROLL_IN && g.num_players == 2 && g.cur_player == 0, "START begins 2P game");
+
+    step_n(&g, 79, 0);
+    game_step_frame(&g, J_A, 0);
+    g.score_digits[4] = 5; /* P1 scored 50 */
+    kill_and_wait(&g);
+    CHECK(g.cur_player == 1, "swap to player 2");
+    CHECK(g.score_digits[4] == 0 && g.players[0].score_digits[4] == 5, "scores kept per player");
+    step_n(&g, 79, 0);
+    CHECK(g.lives == 3, "player 2 first spawn is free");
+    game_step_frame(&g, J_A, 0);
+    kill_and_wait(&g);
+    CHECK(g.cur_player == 0 && g.score_digits[4] == 5, "swap back to player 1");
+    step_n(&g, 79, 0);
+    CHECK(g.lives == 2, "player 1 used a life");
+    printf("  ok\n");
+}
+
+/* ------------------------------------------------------------------ */
+static void test_attract(void)
+{
+    GameState g;
+
+    printf("[8] Title state: SELECT = 1P/2P, START = begin\n");
+    memset(&g, 0, sizeof g);
+    game_boot(&g);
+    step_n(&g, 79, 0);
+    CHECK(g.attract && g.game_mode == MODE_INTRO_SCROLL, "title waits after scroll-in");
+    game_step_frame(&g, J_A, 0);
+    CHECK(g.game_mode == MODE_INTRO_SCROLL, "A does not start from title");
+    game_step_frame(&g, J_SELECT, 0);
+    CHECK(g.num_players == 2, "SELECT toggles players");
+    game_step_frame(&g, J_START, 0);
+    CHECK(!g.attract && g.game_mode == MODE_SCROLL_IN, "START begins");
+    printf("  ok\n");
+}
+
+/* ------------------------------------------------------------------ */
+static void check_invariants(const GameState *g, long f)
+{
+    uint8_t i;
+    static int reported = 0;
+    int bad = 0;
+
+    for (i = 0; i + 1 < NUM_ACTIVE_BLOCKS; i++)
+    {
+        if ((uint16_t)(g->slots[i + 1].world_y_bot - g->slots[i].world_y_bot) != BLOCK_HEIGHT)
+            bad = 1;
+    }
+    if (g->world_y >= WORLD_Y_REBASE_AT)
+        bad = 2;
+    if (g->player_x > 152 || g->lives > 9 || g->gen.level < 1 || g->gen.level > 48)
+        bad = 3;
+    if (g->speed_y < 64 && g->game_mode == MODE_RUNNING)
+        bad = 4;
+    if (bad && reported < 5)
+    {
+        printf("  FAIL invariant %d at frame %ld (world_y=%u mode=%u)\n", bad, f, (unsigned)g->world_y,
+               (unsigned)g->game_mode);
+        reported++;
+        failures++;
+    }
+}
+
+static void test_soak(void)
+{
+    GameState g;
+    long f;
+    uint8_t joy, prev = 0;
+    uint8_t max_level = 0;
+    long games = 0;
+
+    printf("[9] Soak: 400,000 frames of random input (1P/2P, restarts)\n");
+    memset(&g, 0, sizeof g);
+    game_boot(&g);
+    for (f = 0; f < 400000L; f++)
+    {
+        joy = (uint8_t)(lcg() & 0x3F);
+        if ((lcg() & 255) == 0)
+            joy |= J_START;
+        if ((lcg() & 511) == 0)
+            joy |= J_SELECT;
+        if (g.game_mode == MODE_GAME_OVER && (joy & J_START) && !(prev & J_START))
+            games++;
+        game_step_frame(&g, joy, prev);
+        prev = joy;
+        g.hud_dirty = 0;
+        g.new_block_pending = 0;
+        g.full_redraw_needed = 0;
+        check_invariants(&g, f);
+        if (g.gen.level > max_level)
+            max_level = g.gen.level;
+    }
+    printf("  ok (games restarted: %ld, max level reached: %u)\n", games, (unsigned)max_level);
+}
+
+int main(void)
+{
+    printf("River Raid GB host tests\n");
+    test_reference_equivalence();
+    test_golden_blocks();
+    test_tile_mapping();
+    test_scroll_in_and_fuel_needle();
+    test_world_y_rebase();
+    test_scoring();
+    test_players();
+    test_attract();
+    test_soak();
+    if (failures)
+    {
+        printf("\n%d FAILURE(S)\n", failures);
+        return 1;
+    }
+    printf("\nALL TESTS PASSED\n");
+    return 0;
+}
