@@ -189,7 +189,7 @@ static void test_scroll_in_and_fuel_needle(void)
 {
     GameState g;
 
-    printf("[4] Scroll-in baseline + 32-step fuel needle dirty flag\n");
+    printf("[4] Scroll-in baseline, take-off, 32-step fuel needle dirty flag\n");
     memset(&g, 0, sizeof g);
     g.num_players = 1;
     game_init(&g);
@@ -202,6 +202,8 @@ static void test_scroll_in_and_fuel_needle(void)
 
     game_step_frame(&g, J_UP, 0); /* launch */
     CHECK(g.game_mode == MODE_RUNNING, "launch");
+    step_n(&g, 30, 0); /* nothing new can reach the jet in 30 frames */
+    CHECK(g.game_mode == MODE_RUNNING, "jet survives take-off from the starting bridge");
 
     g.fuel_hi = 0xF8;
     g.fuel_lo = 0x10;
@@ -423,6 +425,7 @@ static void test_soak(void)
             max_level = g.gen.level;
     }
     printf("  ok (games restarted: %ld, max level reached: %u)\n", games, (unsigned)max_level);
+    CHECK(max_level >= 2, "random play must get past the first bridge at least once");
 }
 
 int main(void)
