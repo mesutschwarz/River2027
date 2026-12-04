@@ -17,10 +17,14 @@
 #include "assets/bg_tiles.h"
 #include "assets/hud_tiles.h"
 #include "assets/sprite_tiles.h"
+#include "assets/palettes.h"
 #include "version.h"
+/* Graphics theme (CGB palettes, house/tree palettes, THEME_NAME): generated
+ * src/assets/<theme>/theme.h, found through -Isrc/assets/$(THEME). */
+#include "theme.h"
 
 /* Version tag stored in ROM (find it with a hex viewer / `strings`) */
-const char game_version_tag[] = "RIVER RAID GB v" GAME_VERSION_STRING;
+const char game_version_tag[] = "RIVER RAID GB v" GAME_VERSION_STRING " " THEME_NAME;
 
 /* ---- Performance counters (read by tools/profile_rom.py via the .noi map) ---- */
 uint16_t perf_frames;     /* main-loop iterations */
@@ -72,52 +76,8 @@ static uint8_t prebuilt_bg_row = 0;
 static uint8_t prebuilt_ready = 0;
 
 /* ---- CGB palettes (ignored on DMG) ----
- * Artwork and colour-index legend: the text files in art/ (tools/gen_assets.py).
- * BG palette 0/1 alternate per section like Atari bright/dark green banks:
- *   0 water, 1 grass tuft, 2 bank/island, 3 dark edge.
- * Road palette (rows tr 0..2 of the road block): 0 water (shot bridge),
- *   1 asphalt, 2 yellow line/railing, 3 dark edge.
- * HUD: gauge rows use PAL_HUD (3 = black frame, 0 = yellow needle),
- *   score/lives/logo rows use PAL_HUD_TEXT (3 = yellow text). */
-#define PAL_BRIGHT 0
-#define PAL_DARK 1
-#define PAL_ROAD 2
-#define PAL_HUD 3
-#define PAL_HUD_TEXT 4
-#define BG_PAL_COUNT 5
-#define BG_FLASH_PAL_COUNT 3 /* sections + road flash when a bridge is hit */
-
-static const palette_color_t bg_palettes[BG_PAL_COUNT * 4] = {
-    RGB8(64, 96, 232), RGB8(144, 224, 96), RGB8(96, 192, 64), RGB8(24, 72, 24),     /* 0: bright green section */
-    RGB8(64, 96, 232), RGB8(80, 160, 56), RGB8(40, 128, 40), RGB8(16, 48, 16),      /* 1: dark green section */
-    RGB8(64, 96, 232), RGB8(120, 120, 128), RGB8(240, 200, 48), RGB8(40, 40, 40),   /* 2: road / bridge */
-    RGB8(240, 224, 72), RGB8(144, 144, 144), RGB8(72, 72, 72), RGB8(0, 0, 0),       /* 3: HUD gauge */
-    RGB8(240, 224, 72), RGB8(144, 144, 144), RGB8(72, 72, 72), RGB8(240, 224, 72)   /* 4: HUD text */
-};
-static const palette_color_t bg_palettes_flash[BG_FLASH_PAL_COUNT * 4] = {
-    RGB8(232, 232, 232), RGB8(240, 160, 128), RGB8(232, 96, 64), RGB8(64, 16, 16),
-    RGB8(232, 232, 232), RGB8(224, 136, 104), RGB8(200, 72, 48), RGB8(64, 16, 16),
-    RGB8(232, 232, 232), RGB8(200, 200, 200), RGB8(240, 120, 64), RGB8(64, 16, 16)
-};
-/* Sprite palettes (colour 0 is transparent) */
-static const palette_color_t spr_palettes[32] = {
-    RGB8(0, 0, 0), RGB8(255, 248, 200), RGB8(240, 200, 48), RGB8(112, 72, 0),    /* 0: jet, missile */
-    RGB8(0, 0, 0), RGB8(224, 224, 224), RGB8(200, 48, 40), RGB8(40, 40, 48),     /* 1: tanker ship */
-    RGB8(0, 0, 0), RGB8(248, 248, 248), RGB8(216, 40, 40), RGB8(112, 16, 16),    /* 2: fuel depot */
-    RGB8(0, 0, 0), RGB8(248, 232, 184), RGB8(208, 56, 40), RGB8(64, 32, 16),     /* 3: house */
-    RGB8(0, 0, 0), RGB8(248, 240, 120), RGB8(240, 136, 32), RGB8(184, 32, 16),   /* 4: explosion */
-    RGB8(0, 0, 0), RGB8(176, 224, 248), RGB8(80, 120, 40), RGB8(16, 24, 16),     /* 5: helicopter */
-    RGB8(0, 0, 0), RGB8(248, 248, 248), RGB8(168, 176, 200), RGB8(32, 40, 72),   /* 6: enemy jet */
-    RGB8(0, 0, 0), RGB8(152, 224, 96), RGB8(24, 104, 24), RGB8(80, 48, 16)       /* 7: tree */
-};
-#define SPAL_JET 0
-#define SPAL_ENEMY 1
-#define SPAL_FUEL 2
-#define SPAL_HOUSE 3
-#define SPAL_EXPLOSION 4
-#define SPAL_HELI 5
-#define SPAL_PLANE 6
-#define SPAL_TREE 7
+ * Slots: src/assets/palettes.h. Colours: bg_palettes, bg_palettes_flash and
+ * spr_palettes in the generated theme.h (art/<theme>/palettes.txt). */
 
 static uint8_t wy_to_bg_row(uint16_t block_wy, uint8_t tr)
 {
@@ -126,7 +86,8 @@ static uint8_t wy_to_bg_row(uint16_t block_wy, uint8_t tr)
 
 /* CGB: palette currently stored in the attribute map for each of the 32 BG
  * rows. The attribute row is only rewritten when the palette changes (once
- * per section), which keeps the usual VBlank write at 20 bytes on CGB too. */
+ * per section), which keeps the usual VBlank write at 20 bytes on CGB too.
+ * PAL_ROAD rows carry PAL_BRIDGE in the bridge columns 8..11. */
 static uint8_t bg_row_pal[32];
 static uint8_t attr_buf[20];
 static uint8_t attr_buf_pal = 0xFF;
@@ -142,6 +103,13 @@ static void write_bkg_row(uint8_t bg_row, const uint8_t *tiles, uint8_t pal)
             for (i = 0; i < 20; i++)
             {
                 attr_buf[i] = pal;
+            }
+            if (pal == PAL_ROAD)
+            {
+                for (i = BRIDGE_COL_FIRST; i <= BRIDGE_COL_LAST; i++)
+                {
+                    attr_buf[i] = PAL_BRIDGE;
+                }
             }
             attr_buf_pal = pal;
         }
@@ -393,7 +361,7 @@ static void render_sprites(void)
     uint16_t rel;
     uint8_t sy_bot;
     uint8_t x, t, y8, prop;
-    uint8_t tl, tr, bl, br, et, lp, rp;
+    uint8_t tl, tr, et;
 
     oam = &shadow_OAM[0];
 
@@ -464,18 +432,23 @@ static void render_sprites(void)
         }
         else if (t == OBJ_HOUSE)
         {
-            /* left art column = house (house palette), right = tree (tree
-             * palette); mirrored houses swap the columns and their palettes */
-            tl = prop ? SPR_HOUSE_TR : SPR_HOUSE_TL;
-            tr = prop ? SPR_HOUSE_TL : SPR_HOUSE_TR;
-            bl = prop ? SPR_HOUSE_BR : SPR_HOUSE_BL;
-            br = prop ? SPR_HOUSE_BL : SPR_HOUSE_BR;
-            lp = prop ? (uint8_t)(S_FLIPX | SPAL_TREE) : SPAL_HOUSE;
-            rp = prop ? (uint8_t)(S_FLIPX | SPAL_HOUSE) : SPAL_TREE;
-            PUT_SPR(tl, x, sy_bot - 16, lp);
-            PUT_SPR(tr, x + 8, sy_bot - 16, rp);
-            PUT_SPR(bl, x, y8, lp);
-            PUT_SPR(br, x + 8, y8, rp);
+            /* house + tree: each art tile has its own palette (theme.h
+             * HOUSE_PAL_*); mirrored houses swap the columns. Constant
+             * props, no extra locals (render_sprites runs every frame). */
+            if (prop)
+            {
+                PUT_SPR(SPR_HOUSE_TR, x, sy_bot - 16, S_FLIPX | HOUSE_PAL_TR);
+                PUT_SPR(SPR_HOUSE_TL, x + 8, sy_bot - 16, S_FLIPX | HOUSE_PAL_TL);
+                PUT_SPR(SPR_HOUSE_BR, x, y8, S_FLIPX | HOUSE_PAL_BR);
+                PUT_SPR(SPR_HOUSE_BL, x + 8, y8, S_FLIPX | HOUSE_PAL_BL);
+            }
+            else
+            {
+                PUT_SPR(SPR_HOUSE_TL, x, sy_bot - 16, HOUSE_PAL_TL);
+                PUT_SPR(SPR_HOUSE_TR, x + 8, sy_bot - 16, HOUSE_PAL_TR);
+                PUT_SPR(SPR_HOUSE_BL, x, y8, HOUSE_PAL_BL);
+                PUT_SPR(SPR_HOUSE_BR, x + 8, y8, HOUSE_PAL_BR);
+            }
         }
         else
         {
@@ -558,7 +531,7 @@ void main(void)
     if (is_cgb)
     {
         set_bkg_palette(0, BG_PAL_COUNT, bg_palettes);
-        set_sprite_palette(0, 8, spr_palettes);
+        set_sprite_palette(0, SPR_PAL_COUNT, spr_palettes);
     }
 
     set_bkg_data(BG_TILE_VRAM_OFFSET, BG_TILE_COUNT, bg_tile_data);

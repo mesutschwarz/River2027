@@ -193,6 +193,10 @@ static void test_tile_mapping(void)
     b.is_road = 1;
     river_build_tile_row(&b, 2, out);
     CHECK(out[0] == BG_TILE_ROAD_BASE + 2 && out[9] == BG_TILE_BRIDGE_BASE + 2, "road/bridge row");
+    CHECK(out[8] == BG_TILE_BRIDGE_L_BASE + 2 && out[10] == BG_TILE_BRIDGE_BASE + 2 &&
+              out[11] == BG_TILE_BRIDGE_R_BASE + 2 && out[19] == BG_TILE_ROAD_BASE + 2,
+          "bridge end columns 8 / 11");
+    CHECK(BG_TILE_BRIDGE_R_BASE + 3 < BG_TILE_COUNT, "bridge tiles inside BG_TILE_COUNT");
     printf("  ok\n");
 }
 
