@@ -3,7 +3,8 @@
 
 The single source of truth is the VERSION file (MAJOR.MINOR.PATCH, see the
 "Versioning" section of CHANGELOG.md). It must match src/version.h and the
-newest release heading in CHANGELOG.md.
+newest release heading in CHANGELOG.md, and docs/DEVLOG.md must have an
+entry ("## ... vX.Y.Z ...") for it.
 
 usage: python3 tools/check_version.py
 """
@@ -46,10 +47,16 @@ def main():
     elif releases[0] != version:
         errors.append("CHANGELOG.md: newest release is %s, VERSION is %s" % (releases[0], version))
 
+    devlog = os.path.join(ROOT, "docs", "DEVLOG.md")
+    if not os.path.exists(devlog):
+        errors.append("docs/DEVLOG.md is missing")
+    elif not re.search(r"^## .*\bv%s\b" % re.escape(version), read("docs/DEVLOG.md"), re.M):
+        errors.append("docs/DEVLOG.md: no '## ... v%s ...' entry for the current version" % version)
+
     if errors:
         print("\n".join(errors))
         return 1
-    print("version %s consistent (VERSION, src/version.h, CHANGELOG.md)" % version)
+    print("version %s consistent (VERSION, src/version.h, CHANGELOG.md, docs/DEVLOG.md)" % version)
     return 0
 
 

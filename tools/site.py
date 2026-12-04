@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Helpers for the CI web player, the version archive and GitHub releases.
+
+usage:
+  python3 tools/site.py patch-binjgb SIMPLE_JS
+      Patch binjgb's simple.js: the ROM comes from the ?rom= query parameter
+      (default river_raid.gb) and is always downloaded fresh (no browser cache).
+
+  python3 tools/site.py notes CHANGELOG VERSION [--summary]
+      Print the CHANGELOG.md section of VERSION (release notes), or only its
+      first paragraph with --summary.
+
+  python3 tools/site.py index-add VERSIONS_JSON --id ID --version X.Y.Z
+      --kind release|pr|history [--build N] [--pr N] [--sha SHA] [--date ISO]
+      [--release-url URL] [--summary TEXT] --rom LABEL=FILE [--rom ...]
+      Add (or replace) one build in the version archive list that the web
+      player shows at the bottom of the page. ROM files are relative to
+      builds/ID/ on the Pages site. Newest entries first.
+
+  python3 tools/site.py index-merge VERSIONS_JSON NEW_JSON
+      Add every build of NEW_JSON (written by index-add) to VERSIONS_JSON.
+"""
+import argparse
+import datetime
+import json
+import os
+import re
+import sys
+
+# --------------------------------------------------------------- binjgb
+ROM_LINE = re.compile(r"^const ROM_FILENAME = .*$", re.M)
+ROM_LINE_NEW = ("const ROM_FILENAME = new URLSearchParams(window.location.search).get('rom') || "
+                "'river_raid.gb';")
+FETCH_OLD = "let response = await fetch(ROM_FILENAME);"
+FETCH_NEW = ("let response = await fetch(ROM_FILENAME + (ROM_FILENAME.indexOf('?') < 0 ? '?' : '&') + "
+             "'nocache=' + Date.now(), {cache: 'no-store'});")
+
+
+def patch_binjgb(path):
+    src = open(path, encoding="utf-8").read()
+    if len(ROM_LINE.findall(src)) != 1 or src.count(FETCH_OLD) != 1:
+        raise SystemExit("%s: unexpected binjgb simple.js layout - update tools/site.py" % path)
+    src = ROM_LINE.sub(lambda m: ROM_LINE_NEW, src)
+    src = src.replace(FETCH_OLD, FETCH_NEW)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(src)
+    print("patched %s (ROM from ?rom=, fetched with cache: no-store)" % path)
+
+
+# ------------------------------------------------------------ changelog
+def changelog_section(path, version):
+    text = open(path, encoding="utf-8").read()
+    m = re.search(r"^## \[%s\][^\n]*\n(.*?)(?=^## \[|\Z)" % re.escape(version), text, re.M | re.S)
+    return m.group(1).strip() if m else ""
+
+
+def summary_of(section):
+    for para in re.split(r"\n\s*\n", section):
+        para = para.strip()
+        if para and not para.startswith("#"):
+            return " ".join(para.split())
+    return ""
+
+
+# ---------------------------------------------------------- version index
+def load_index(path):
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as f:
+        return json.load(f).get("builds", [])
+
+
+def save_index(path, entries, new_entries):
+    ids = {e["id"] for e in new_entries}
+    entries = [e for e in entries if e.get("id") not in ids] + list(new_entries)
+    entries.sort(key=lambda e: e.get("date") or "", reverse=True)
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"builds": entries}, f, indent=1)
+        f.write("\n")
+    print("%s: %d builds (added %s)" % (path, len(entries), ", ".join(sorted(ids))))
+
+
+def index_add(args):
+    roms = []
+    for r in args.rom or []:
+        label, _, fname = r.partition("=")
+        if not fname:
+            raise SystemExit("--rom must be LABEL=FILE, got %r" % r)
+        roms.append({"label": label, "file": fname})
+    entry = {
+        "id": args.id,
+        "version": args.version,
+        "kind": args.kind,
+        "build": args.build,
+        "pr": args.pr,
+        "sha": args.sha,
+        "date": args.date or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "release_url": args.release_url,
+        "summary": args.summary,
+        "roms": roms,
+    }
+    save_index(args.file, load_index(args.file), [entry])
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("patch-binjgb")
+    p.add_argument("simple_js")
+    p = sub.add_parser("notes")
+    p.add_argument("changelog")
+    p.add_argument("version")
+    p.add_argument("--summary", action="store_true")
+    p = sub.add_parser("index-add")
+    p.add_argument("file")
+    p.add_argument("--id", required=True)
+    p.add_argument("--version", required=True)
+    p.add_argument("--kind", required=True, choices=["release", "pr", "history"])
+    p.add_argument("--build", type=int)
+    p.add_argument("--pr", type=int)
+    p.add_argument("--sha")
+    p.add_argument("--date")
+    p.add_argument("--release-url")
+    p.add_argument("--summary")
+    p.add_argument("--rom", action="append")
+    p = sub.add_parser("index-merge")
+    p.add_argument("file")
+    p.add_argument("new")
+    args = ap.parse_args()
+
+    if args.cmd == "patch-binjgb":
+        patch_binjgb(args.simple_js)
+    elif args.cmd == "notes":
+        sec = changelog_section(args.changelog, args.version)
+        print(summary_of(sec) if args.summary else sec)
+    elif args.cmd == "index-merge":
+        save_index(args.file, load_index(args.file), load_index(args.new))
+    else:
+        index_add(args)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
