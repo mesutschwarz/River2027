@@ -1,0 +1,11 @@
+# Releases built from earlier commits (back-fill).
+#
+# CI (tools/ci_publish.sh, on pushes to main) creates a GitHub release and a
+# web player archive entry for every line whose tag vVERSION does not exist
+# yet. New versions are released automatically by CI; only add a line here to
+# release an older commit that has no release.
+#
+# version  commit                                    note
+0.9.0     fe376961ae9c3faaf92a22fa84e950f6e3520930   PR #1 merged: fixes, sound, 2P, CGB, CI, web player
+0.10.0    c767b2c25b4d8d0de606ef5546e9ed7a8eafa06c   PR #2 first stage: shaded redraw (later the cute theme)
+0.11.0    ae277dc5fe85475c2b5bd52c1ab7d14bcb572d58   PR #2 merged: Atari-style original theme + cute theme
