@@ -24,12 +24,15 @@ Every code change, fixed problem and new feature must get an entry
 - Every version also gets an entry in `docs/DEVLOG.md` (the readable story of
   the project); `make check` enforces it.
 - Every CI build is published (see `tools/ci_publish.sh`):
-  - GitHub release with both ROMs, debug symbols, graphics previews, the web
-    player, `CHANGELOG.md` and `DEVLOG.md`. Tags: `vX.Y.Z` (first build of a
-    version on `main`), `vX.Y.Z-build.N` (later builds of that version on
-    `main`), `vX.Y.Z-pr.P.build.N` (pull request builds, marked pre-release).
-  - Version archive of the web player: `builds/<tag>/` and `versions.json` on
-    the `gh-pages` branch, listed under "All versions" on the player page.
+  - GitHub releases: **one release per line**, updated by every build of
+    that line: `vX.Y.Z` (one per version, builds of `main`) and `pr-P` (one
+    pre-release per pull request). The assets are always the newest build;
+    the release notes keep a build history table (build, version, commit,
+    date, lag frames, play link).
+  - Version archive of the web player: **every** build under
+    `builds/<line>.build.<N>/` and in `versions.json` on the `gh-pages`
+    branch, listed under "All versions" on the player page (one row per
+    line, earlier builds expandable).
 
 ## [0.12.0] - 2026-12-04
 
@@ -37,24 +40,33 @@ Build tracking and repository quality: every build is kept, released and
 playable, and the web player never uses a cached ROM.
 
 ### Added
-- **GitHub releases for every CI build** (`tools/ci_publish.sh`): `main`
-  builds are releases (`vX.Y.Z`, then `vX.Y.Z-build.N`), pull request builds
-  are pre-releases (`vX.Y.Z-pr.P.build.N`). Assets: `river_raid-<tag>.gb`
-  (original theme), `river_raid_cute-<tag>.gb` (cute theme),
-  `river_raid-<tag>-debug-symbols.zip` (`.map` / `.noi`),
+- **GitHub releases from CI, one per line** (`tools/ci_publish.sh`): `main`
+  builds update the release `vX.Y.Z` of their version (marked latest), pull
+  request builds update the pre-release `pr-P` of their PR. Every build
+  replaces the assets and moves the tag to the new commit, so the Releases
+  tab gets one entry per version / PR instead of one per push. Assets:
+  `river_raid-<tag>.gb` (original theme), `river_raid_cute-<tag>.gb` (cute
+  theme), `river_raid-<tag>-debug-symbols.zip` (`.map` / `.noi`),
   `river_raid-<tag>-web-player.zip`, `assets-original.png`, `assets-cute.png`,
-  `CHANGELOG.md`, `DEVLOG.md`. Release notes: build / commit info, play links,
-  the CI frame-timing table, this version's CHANGELOG section and GitHub's
-  generated list of changes.
+  `CHANGELOG.md`, `DEVLOG.md`, `BUILD-INFO.txt` (build, commit, date, lag
+  frames). Release notes: newest build / commit, play links, a **build
+  history** table carried over from build to build (build id with play link,
+  version, commit, date, DMG/CGB lag frames), the CI frame-timing table and
+  this version's CHANGELOG section.
+- Old-style per-build releases of a line (`vX.Y.Z-pr.P.build.N`,
+  `vX.Y.Z-build.N`, e.g. the first CI run of PR #3) are deleted
+  automatically; their builds stay in the web player archive.
 - **Back-fill releases** for versions that were never released:
   `tools/history.txt` lists 0.9.0 (`fe37696`), 0.10.0 (`c767b2c`) and 0.11.0
   (`ae277dc`); CI on `main` builds each missing one from its commit and
   releases it once.
 - **Version archive in the web player**: every build is stored on `gh-pages`
-  under `builds/<tag>/` and listed in `versions.json`. The bottom of the
-  player page shows "All versions" (tag, release / PR / history, date, commit,
-  summary) with a play button per ROM (`index.html?build=<tag>&theme=...`),
-  download links, changelog and release links.
+  under `builds/<line>.build.<N>/` and listed in `versions.json`. The bottom
+  of the player page shows "All versions": one row per line (version, PR or
+  back-filled version) with its newest build (release / PR / history badge,
+  date, commit, lag frames, summary), a play button per ROM
+  (`index.html?build=<build id or line>&theme=...`), download, changelog and
+  release links, and a "+ N earlier builds" toggle for the rest.
 - **ROM check on the player page**: the page downloads the ROM itself and
   shows its version tag (`RIVER RAID GB vX.Y.Z <theme>`), size and SHA-256.
 - `docs/DEVLOG.md`: development log from the first stages to now, with open
@@ -83,7 +95,8 @@ playable, and the web player never uses a cached ROM.
   iteration): `main.c` now starts no heavy job (row build, HUD preparation) in
   an iteration whose VBlank already wrote a BG row. A 4-row block now streams
   in about 8 frames; it spawns 24 px (12 frames at top speed) above the
-  screen, so rows are still written before they become visible.
+  screen, so rows are still written before they become visible. CI (PR #3
+  build 26): **0 lag frames on DMG and CGB**, worst frame 139 / 154 scanlines.
 
 ## [0.11.0] - 2026-12-04
 
