@@ -34,39 +34,69 @@ Every code change, fixed problem and new feature must get an entry
     branch, listed under "All versions" on the player page (one row per
     line, earlier builds expandable).
 
-## [0.12.0] - 2026-12-04
+## [0.12.1] - 2026-12-04
 
-Build tracking and repository quality: every build is kept, released and
-playable, and the web player never uses a cached ROM.
+Tidy Releases tab: one release per version and one pre-release per pull
+request, each with a build history. PR #3 (0.12.0) was merged before these
+commits, so they ship as 0.12.1.
 
-### Added
+### Changed
 - **GitHub releases from CI, one per line** (`tools/ci_publish.sh`): `main`
   builds update the release `vX.Y.Z` of their version (marked latest), pull
   request builds update the pre-release `pr-P` of their PR. Every build
   replaces the assets and moves the tag to the new commit, so the Releases
-  tab gets one entry per version / PR instead of one per push. Assets:
-  `river_raid-<tag>.gb` (original theme), `river_raid_cute-<tag>.gb` (cute
-  theme), `river_raid-<tag>-debug-symbols.zip` (`.map` / `.noi`),
+  tab gets one entry per version / PR instead of one per push (0.12.0:
+  `vX.Y.Z`, `vX.Y.Z-build.N`, `vX.Y.Z-pr.P.build.N`).
+- Release notes: newest build / commit, play links, a **build history**
+  table carried over from build to build (build id with play link, version,
+  commit, date, DMG/CGB lag frames), the CI frame-timing table and the
+  version's CHANGELOG section (GitHub's generated change list was dropped).
+- New release asset `BUILD-INFO.txt` (build, commit, date, lag frames).
+- Web archive ids are `<line>.build.<N>` (`builds/<line>.build.<N>/`). The
+  "All versions" list on the player page shows one row per line (version,
+  PR or back-filled version) with its newest build and lag frames, and a
+  "+ N earlier builds" toggle for the rest; `?build=` takes a build id or a
+  line.
+- `tools/site.py`: `history` (carry the build history table), `lag` (lag
+  frames from the CI profile); `versions.json` entries get `line` and `lag`.
+  Entries written by 0.12.0 are mapped to their line when the index is
+  loaded (`v0.12.0-pr.3.build.26` -> `pr-3`, linked to PR #3).
+
+### Fixed
+- **Back-fill skipped v0.10.0** on the first `main` build: the
+  `tools/history.txt` loop read its lines from stdin, which the commands in
+  the loop could consume. The list is now read on its own file descriptor;
+  the next `main` build releases the missing v0.10.0.
+- **Old per-build releases stayed behind**: `main` builds now delete every
+  old-style per-build release (`vX.Y.Z-build.N`, `vX.Y.Z-pr.P.build.N`, e.g.
+  `v0.12.0-pr.3.build.26`), PR builds those of their own PR. Their builds
+  stay playable in the web archive.
+
+## [0.12.0] - 2026-12-04
+
+Build tracking and repository quality: every build is kept, released and
+playable, and the web player never uses a cached ROM. (Release naming as
+shipped in 0.12.0; replaced by one release per line in 0.12.1.)
+
+### Added
+- **GitHub releases for every CI build** (`tools/ci_publish.sh`): `main`
+  builds are releases (`vX.Y.Z`, then `vX.Y.Z-build.N`), pull request builds
+  are pre-releases (`vX.Y.Z-pr.P.build.N`). Assets: `river_raid-<tag>.gb`
+  (original theme), `river_raid_cute-<tag>.gb` (cute theme),
+  `river_raid-<tag>-debug-symbols.zip` (`.map` / `.noi`),
   `river_raid-<tag>-web-player.zip`, `assets-original.png`, `assets-cute.png`,
-  `CHANGELOG.md`, `DEVLOG.md`, `BUILD-INFO.txt` (build, commit, date, lag
-  frames). Release notes: newest build / commit, play links, a **build
-  history** table carried over from build to build (build id with play link,
-  version, commit, date, DMG/CGB lag frames), the CI frame-timing table and
-  this version's CHANGELOG section.
-- Old-style per-build releases of a line (`vX.Y.Z-pr.P.build.N`,
-  `vX.Y.Z-build.N`, e.g. the first CI run of PR #3) are deleted
-  automatically; their builds stay in the web player archive.
+  `CHANGELOG.md`, `DEVLOG.md`. Release notes: build / commit info, play links,
+  the CI frame-timing table, this version's CHANGELOG section and GitHub's
+  generated list of changes.
 - **Back-fill releases** for versions that were never released:
   `tools/history.txt` lists 0.9.0 (`fe37696`), 0.10.0 (`c767b2c`) and 0.11.0
   (`ae277dc`); CI on `main` builds each missing one from its commit and
   releases it once.
 - **Version archive in the web player**: every build is stored on `gh-pages`
-  under `builds/<line>.build.<N>/` and listed in `versions.json`. The bottom
-  of the player page shows "All versions": one row per line (version, PR or
-  back-filled version) with its newest build (release / PR / history badge,
-  date, commit, lag frames, summary), a play button per ROM
-  (`index.html?build=<build id or line>&theme=...`), download, changelog and
-  release links, and a "+ N earlier builds" toggle for the rest.
+  under `builds/<tag>/` and listed in `versions.json`. The bottom of the
+  player page shows "All versions" (tag, release / PR / history, date, commit,
+  summary) with a play button per ROM (`index.html?build=<tag>&theme=...`),
+  download links, changelog and release links.
 - **ROM check on the player page**: the page downloads the ROM itself and
   shows its version tag (`RIVER RAID GB vX.Y.Z <theme>`), size and SHA-256.
 - `docs/DEVLOG.md`: development log from the first stages to now, with open
@@ -96,7 +126,7 @@ playable, and the web player never uses a cached ROM.
   an iteration whose VBlank already wrote a BG row. A 4-row block now streams
   in about 8 frames; it spawns 24 px (12 frames at top speed) above the
   screen, so rows are still written before they become visible. CI (PR #3
-  build 26): **0 lag frames on DMG and CGB**, worst frame 139 / 154 scanlines.
+  build 26 and `main` build 27): **0 lag frames** on DMG and CGB.
 
 ## [0.11.0] - 2026-12-04
 
