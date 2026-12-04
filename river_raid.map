@@ -353,14 +353,14 @@ _HEADER_LCD0           00000000    00000003 =           3. bytes (ABS,CON)
 Files Linked                              [ module(s) ]
 
 /home/runner/gbdk/lib/gb/crt0.o           [ Runtime ]
-/tmp/lcc24480.o                           [ main ]
-/tmp/lcc24481.o                           [ river_gen ]
-/tmp/lcc24482.o                           [ river_map ]
-/tmp/lcc24483.o                           [ game_logic ]
-/tmp/lcc24484.o                           [ sound ]
-/tmp/lcc24485.o                           [ hud_tiles ]
-/tmp/lcc24486.o                           [ bg_tiles ]
-/tmp/lcc24487.o                           [ sprite_tiles ]
+/tmp/lcc29510.o                           [ main ]
+/tmp/lcc29511.o                           [ river_gen ]
+/tmp/lcc29512.o                           [ river_map ]
+/tmp/lcc29513.o                           [ game_logic ]
+/tmp/lcc29514.o                           [ sound ]
+/tmp/lcc29515.o                           [ hud_tiles ]
+/tmp/lcc29516.o                           [ bg_tiles ]
+/tmp/lcc29517.o                           [ sprite_tiles ]
 
 
 Libraries Linked                          [ object file ]

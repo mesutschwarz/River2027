@@ -23,6 +23,29 @@
    "line": "v0.11.0"
   },
   {
+   "id": "v0.12.4.build.33",
+   "line": "v0.12.4",
+   "version": "0.12.4",
+   "lag": "DMG 0 / CGB 0",
+   "kind": "release",
+   "build": 33,
+   "pr": null,
+   "sha": "f133f75518fa3949a41804171bd99772aa0fc90f",
+   "date": "2026-12-04T14:25:28Z",
+   "release_url": "https://github.com/mesutschwarz/River2027/releases/tag/v0.12.4",
+   "summary": "Back-fill of v0.10.0, step 3: the real cause.",
+   "roms": [
+    {
+     "label": "original",
+     "file": "river_raid.gb"
+    },
+    {
+     "label": "cute",
+     "file": "river_raid_cute.gb"
+    }
+   ]
+  },
+  {
    "id": "v0.12.3.build.32",
    "line": "v0.12.3",
    "version": "0.12.3",
@@ -157,6 +180,25 @@
     }
    ],
    "line": "pr-3"
+  },
+  {
+   "id": "v0.10.0",
+   "line": "v0.10.0",
+   "version": "0.10.0",
+   "lag": null,
+   "kind": "history",
+   "build": null,
+   "pr": null,
+   "sha": "c767b2c25b4d8d0de606ef5546e9ed7a8eafa06c",
+   "date": "2026-12-04T11:14:40+03:00",
+   "release_url": "https://github.com/mesutschwarz/River2027/commit/c767b2c25b4d8d0de606ef5546e9ed7a8eafa06c",
+   "summary": "Graphics overhaul. Before this release several sprites were drawn in a single colour (enemy jet, helicopters, ship, explosions, house roof: all colour 3), the player jet only used colour 2, and on Game Boy Color the enemies used a dark navy palette that almost disappeared on the blue river.",
+   "roms": [
+    {
+     "label": "default",
+     "file": "river_raid.gb"
+    }
+   ]
   },
   {
    "id": "v0.9.0",
