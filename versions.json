@@ -23,6 +23,29 @@
    "line": "v0.11.0"
   },
   {
+   "id": "v0.12.1.build.30",
+   "line": "v0.12.1",
+   "version": "0.12.1",
+   "lag": "DMG 0 / CGB 0",
+   "kind": "release",
+   "build": 30,
+   "pr": null,
+   "sha": "8a8a43c0b432e58151e0f0de2b12c52559638203",
+   "date": "2026-12-04T13:53:07Z",
+   "release_url": "https://github.com/mesutschwarz/River2027/releases/tag/v0.12.1",
+   "summary": "Tidy Releases tab: one release per version and one pre-release per pull request, each with a build history. PR #3 (0.12.0) was merged before these commits, so they ship as 0.12.1.",
+   "roms": [
+    {
+     "label": "original",
+     "file": "river_raid.gb"
+    },
+    {
+     "label": "cute",
+     "file": "river_raid_cute.gb"
+    }
+   ]
+  },
+  {
    "id": "v0.12.1.build.29",
    "line": "v0.12.1",
    "version": "0.12.1",
