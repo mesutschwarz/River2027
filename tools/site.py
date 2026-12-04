@@ -11,9 +11,8 @@ usage:
       first paragraph with --summary.
 
   python3 tools/site.py index-add VERSIONS_JSON --id ID --version X.Y.Z
-      --kind release|pr|history [--line LINE] [--lag TEXT] [--build N] [--pr N]
-      [--sha SHA] [--date ISO] [--release-url URL] [--summary TEXT]
-      --rom LABEL=FILE [--rom ...]
+      --kind release|pr|history [--build N] [--pr N] [--sha SHA] [--date ISO]
+      [--release-url URL] [--summary TEXT] --rom LABEL=FILE [--rom ...]
       Add (or replace) one build in the version archive list that the web
       player shows at the bottom of the page. ROM files are relative to
       builds/ID/ on the Pages site. Newest entries first.
@@ -103,7 +102,33 @@ def load_index(path):
     if not os.path.exists(path):
         return []
     with open(path, encoding="utf-8") as f:
-        return json.load(f).get("builds", [])
+        entries = json.load(f).get("builds", [])
+    for e in entries:
+        normalize_legacy(e)
+    return entries
+
+
+def normalize_legacy(e):
+    """Entries written before release lines (v0.12.0 build 26/27) have no
+    "line": map old per-build tags to their line and point the release link
+    at the line release (old per-build releases are deleted)."""
+    if e.get("line"):
+        return
+    eid = e.get("id") or ""
+    m = re.match(r"^v\d+\.\d+\.\d+-pr\.(\d+)\.build\.\d+$", eid)
+    if m:
+        e["line"] = "pr-" + m.group(1)
+    else:
+        m = re.match(r"^(v\d+\.\d+\.\d+)(-build\.\d+)?$", eid)
+        e["line"] = m.group(1) if m else eid
+    url = e.get("release_url") or ""
+    if "/releases/tag/" in url:
+        base = url.split("/releases/tag/")[0]
+        if m and e["line"].startswith("pr-"):
+            # PR merged before line releases existed: link the pull request
+            e["release_url"] = base + "/pull/" + e["line"][3:]
+        else:
+            e["release_url"] = base + "/releases/tag/" + e["line"]
 
 
 def save_index(path, entries, new_entries):

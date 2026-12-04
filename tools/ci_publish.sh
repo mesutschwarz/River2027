@@ -48,7 +48,8 @@ else
   KIND=release
   TITLE="v${GAME_VERSION}"
   PLAY_URL="${SITE_URL}/"
-  OLD_STYLE="^v${GAME_VERSION//./\\.}-build\.[0-9]+$"
+  # main also clears per-build releases of already merged PRs (e.g. v0.12.0-pr.3.build.26)
+  OLD_STYLE="^v[0-9]+\.[0-9]+\.[0-9]+(-pr\.[0-9]+)?-build\.[0-9]+$|^v[0-9]+\.[0-9]+\.[0-9]+-pr\.[0-9]+\.build\.[0-9]+$"
 fi
 BUILD_ID="${LINE}.build.${GITHUB_RUN_NUMBER}"
 if [ "${1:-}" = "--tag-only" ]; then
@@ -155,11 +156,12 @@ gh_ release create "$LINE" "$R"/* --repo "$GITHUB_REPOSITORY" "${flags[@]}"
 
 # remove old-style per-build releases of this line (their builds stay in the web archive)
 if [ "$DRY_RUN" != 1 ]; then
-  gh release list --repo "$GITHUB_REPOSITORY" --limit 300 --json tagName -q '.[].tagName' \
-    | { grep -E "$OLD_STYLE" || true; } | while read -r old; do
-      echo "removing old-style release $old"
-      gh release delete "$old" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
-    done
+  mapfile -t old_tags < <(gh release list --repo "$GITHUB_REPOSITORY" --limit 300 --json tagName -q '.[].tagName' \
+    | { grep -E "$OLD_STYLE" || true; })
+  for old in "${old_tags[@]}"; do
+    echo "removing old-style release $old"
+    gh release delete "$old" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes </dev/null || true
+  done
 fi
 
 python3 tools/site.py index-add "$NEW_INDEX" --id "$BUILD_ID" --line "$LINE" --version "$GAME_VERSION" \
@@ -169,7 +171,9 @@ python3 tools/site.py index-add "$NEW_INDEX" --id "$BUILD_ID" --line "$LINE" --v
 
 # --------------------------------------------------- back-fill older versions
 if [ -z "$PR_NUMBER" ] && [ -f tools/history.txt ]; then
-  { grep -v '^\s*#' tools/history.txt || true; } | while read -r hv hsha _note; do
+  # read the list on fd 3: make / git / gh inside the loop must not eat its lines
+  # (v0.10.0 was skipped this way on the first main build)
+  while read -r -u 3 hv hsha _note; do
     [ -n "${hv:-}" ] || continue
     htag="v${hv}"
     if release_exists "$htag"; then continue; fi
@@ -216,7 +220,7 @@ if [ -z "$PR_NUMBER" ] && [ -f tools/history.txt ]; then
       --sha "$hsha" --date "$hdate" --release-url "${REPO_URL}/releases/tag/${htag}" \
       --summary "$hsum" "${hroms[@]}"
     git worktree remove --force "$wt" || true
-  done
+  done 3< <(grep -v '^\s*#' tools/history.txt || true)
 fi
 
 # ------------------------------------------------------------------ gh-pages
