@@ -16,13 +16,86 @@ Every code change, fixed problem and new feature must get an entry
 - Every CI run also has a **build number** (GitHub Actions run number). The web
   player shows `vX.Y.Z build N - <commit>`, the artifact is named
   `river_raid-vX.Y.Z-buildN-<sha>`, and the ROM contains the text
-  `RIVER RAID GB vX.Y.Z`.
+  `RIVER RAID GB vX.Y.Z <theme>`.
 - Every release section lists what changed under Fixed / Added / Changed /
   Removed.
+- A pull request may contain more than one release when the direction changes
+  after review (PR #2: 0.10.0, then 0.11.0); each keeps its own section.
+
+## [0.11.0] - 2026-12-04
+
+Graphics themes. Review of 0.10.0: the goal was to keep the Atari 2600 look and
+solve the single-colour ("mono") sprites, not to replace the artwork. The
+original Atari River Raid draws every object with one colour **per scanline**
+(e.g. helicopter: tan rotor, dark green body, navy stripe); the Game Boy port
+had copied the Atari shapes but drew them in a single colour, some of them
+wrong (enemy jet upside down, missing rows). 0.11.0 brings back the Atari
+artwork with its per-line colours as the default **original** theme and keeps
+the 0.10.0 artwork as the selectable **cute** theme.
+
+### Added
+- **Graphics themes**, selected at build time: `make` (= `make THEME=original`)
+  builds `river_raid.gb`, `make THEME=cute` builds `river_raid_cute.gb`. A theme
+  is a directory `art/<theme>/` with `sprites.txt`, `background.txt` and
+  `palettes.txt`; the HUD (`art/hud.txt`) is shared.
+- **`original` theme** (`art/original/`), redrawn for the Game Boy in the style
+  of the Atari 2600 version (similar shapes, Atari-like colour bands):
+  - player jet and banking jet: yellow, Atari shapes; crash debris with the
+    Atari row colours (yellow / brown / blue)
+  - missile: 1 px yellow line like the Atari M0 (was a 2 px bar)
+  - helicopter: tan rotor (two rotor frames), dark green body, navy stripe,
+    skid
+  - enemy jet: three Atari blues, now the right way up and complete (0.9.0
+    showed it upside down with two rows missing)
+  - tanker: black cabin, red-brown hull, light blue waterline
+  - fuel depot: red and white bands, the letters F U E L are holes so the river
+    shows through (Atari look)
+  - house and tree: white house with black roof and windows showing the bank,
+    green tree with olive trunk below it (each half with its own CGB palette)
+  - explosions: yellow and light-green Atari explosion frames
+  - road: green bank strip, dark grey edges, grey asphalt, yellow centre line
+    (Atari `RoadColorTab`)
+  - bridge: brown posts and rails, olive / dark olive planks, water above and
+    below (Atari bridge sprite), with its own CGB palette
+  - banks flat green like the Atari (no texture), river Atari blue, HUD Atari
+    grey with yellow digits
+- **Bridge end tiles**: `BG_TILE_BRIDGE_L_BASE` (36..39) and
+  `BG_TILE_BRIDGE_R_BASE` (40..43) so the bridge posts can be drawn at both
+  ends; `BG_TILE_COUNT` 36 -> 44 (HUD tiles move to VRAM slots 44..75).
+  `river_build_tile_row()` writes them in columns 8 and 11 (host test `[3]`).
+- **CGB bridge palette** `PAL_BRIDGE`: road rows write it into the attribute
+  map for columns 8..11; it is also flashed when the bridge is hit.
+- `src/assets/palettes.h` (palette slots shared by all themes) and generated
+  `src/assets/<theme>/theme.h` (colours, house tile palettes, `THEME_NAME`).
+- Web player: theme switch (`?theme=cute`), both ROMs downloadable, one graphics
+  preview per theme (`ci/assets-original.png`, `ci/assets-cute.png`).
+- CI builds and publishes both ROMs and checks each ROM's version + theme tag;
+  `make test` syntax-checks `main.c` and the assets of every theme.
+
+### Changed
+- The 0.10.0 artwork moved unchanged to `art/cute/` (palettes to
+  `art/cute/palettes.txt`); its bridge is now drawn as one 32 px picture.
+- `tools/gen_assets.py`: theme support (`--theme`, `--preview-dir`), palette
+  files, repeated tile names allowed when identical (shared bridge tiles).
+- CGB palettes moved from `src/main.c` to the theme files. BG palette order: 0
+  bright section, 1 dark section, 2 road, 3 bridge, 4 HUD gauge, 5 HUD text.
+- The ROM version tag is `RIVER RAID GB vX.Y.Z <theme>`.
+- The default `make` output and the main web player use the `original` theme.
+
+### Fixed
+- **Stutter regression of 0.10.0** (CI: 3 lag frames, worst frame 161 / 154
+  scanlines): the house/tree drawing in `render_sprites()` used two extra locals
+  and run-time palette choices on every visible house. It now uses constant
+  sprite attributes per case and no extra locals.
+
+### Removed
+- `src/assets/bg_tiles.c`, `src/assets/sprite_tiles.c` (now per theme under
+  `src/assets/<theme>/`), `art/sprites.txt`, `art/background.txt` (moved to
+  `art/cute/`).
 
 ## [0.10.0] - 2026-12-04
 
-Graphics overhaul. Before this release several sprites were drawn in a single
+Graphics overhaul (kept as the `cute` theme since 0.11.0). Before this release several sprites were drawn in a single
 colour (enemy jet, helicopters, ship, explosions, house roof: all colour 3), the
 player jet only used colour 2, and on Game Boy Color the enemies used a dark navy
 palette that almost disappeared on the blue river.
