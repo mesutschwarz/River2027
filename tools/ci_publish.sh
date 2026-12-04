@@ -2,30 +2,62 @@
 # CI publishing: GitHub releases + web player version archive on gh-pages.
 #
 # Called by .github/workflows/build.yml after the ROMs, previews and the web
-# player (_site/) were built. Every CI build becomes:
-#   - a GitHub release with the ROMs and everything else we have
-#       push to main : vX.Y.Z             (first build of a version, "latest")
-#                      vX.Y.Z-build.N     (later builds of the same version)
-#       pull request : vX.Y.Z-pr.P.build.N (pre-release)
-#   - an entry in the version archive of the web player
-#       gh-pages/builds/<tag>/   ROMs, debug symbols, previews, changelog
-#       gh-pages/versions.json   list shown at the bottom of the player page
-#   - the web player itself: main at the site root, PRs under preview/pr-P/
+# player (_site/) were built.
+#
+# GitHub releases - ONE release per line, updated by every build of that line:
+#     push to main : vX.Y.Z   one release per version (marked "latest")
+#     pull request : pr-P     one pre-release per pull request
+#   Every build replaces the assets and moves the tag to the new commit; the
+#   release notes keep a "Build history" table with one row per build (commit,
+#   date, lag frames, play link), so nothing is lost and the Releases tab stays
+#   tidy. Old-style per-build releases (vX.Y.Z-pr.P.build.N, vX.Y.Z-build.N)
+#   of the same line are removed.
+# Web player version archive (gh-pages) - EVERY build is kept:
+#     builds/<line>.build.<N>/   ROMs, debug symbols, previews, changelog
+#     versions.json              list shown at the bottom of the player page
+#                                (grouped by line, older builds expandable)
+#   The web player itself: main at the site root, PRs under preview/pr-P/.
 # On main, missing releases of older versions listed in tools/history.txt are
 # built from their commits and released as well (back-fill).
 #
 # Environment: GH_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_NUMBER, GAME_VERSION,
-#   BUILD_SHA (commit that was built), PR_NUMBER (empty on main),
+#   BUILD_SHA (commit that was built), PR_NUMBER (empty on main), PR_TITLE,
 #   GBDK_HOME (for back-fill builds), DRY_RUN=1 (print only, no GitHub calls)
+#
+# usage: tools/ci_publish.sh [--tag-only]   (--tag-only: print the line tag)
 set -euo pipefail
 
 : "${GITHUB_REPOSITORY:?}" "${GITHUB_RUN_NUMBER:?}" "${GAME_VERSION:?}" "${BUILD_SHA:?}"
 PR_NUMBER="${PR_NUMBER:-}"
+PR_TITLE="${PR_TITLE:-}"
 DRY_RUN="${DRY_RUN:-0}"
 REPO_URL="https://github.com/${GITHUB_REPOSITORY}"
 OWNER="${GITHUB_REPOSITORY%%/*}"
 NAME="${GITHUB_REPOSITORY#*/}"
 SITE_URL="https://${OWNER}.github.io/${NAME}"
+
+# ------------------------------------------------------------- release line
+if [ -n "$PR_NUMBER" ]; then
+  LINE="pr-${PR_NUMBER}"
+  KIND=pr
+  TITLE="PR #${PR_NUMBER} - v${GAME_VERSION}${PR_TITLE:+ - ${PR_TITLE}} (pre-release)"
+  PLAY_URL="${SITE_URL}/preview/pr-${PR_NUMBER}/"
+  OLD_STYLE="^v[0-9]+\.[0-9]+\.[0-9]+-pr\.${PR_NUMBER}\.build\.[0-9]+$"
+else
+  LINE="v${GAME_VERSION}"
+  KIND=release
+  TITLE="v${GAME_VERSION}"
+  PLAY_URL="${SITE_URL}/"
+  # main also clears per-build releases of already merged PRs (e.g. v0.12.0-pr.3.build.26)
+  OLD_STYLE="^v[0-9]+\.[0-9]+\.[0-9]+(-pr\.[0-9]+)?-build\.[0-9]+$|^v[0-9]+\.[0-9]+\.[0-9]+-pr\.[0-9]+\.build\.[0-9]+$"
+fi
+BUILD_ID="${LINE}.build.${GITHUB_RUN_NUMBER}"
+if [ "${1:-}" = "--tag-only" ]; then
+  echo "$LINE"
+  exit 0
+fi
+echo "release line: $LINE, build: $BUILD_ID ($KIND)"
+
 WORK="$(pwd)/_publish"
 rm -rf "$WORK"
 mkdir -p "$WORK/archive" "$WORK/rel"
@@ -40,35 +72,8 @@ release_exists() {
   gh release view "$1" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1
 }
 
-# ---------------------------------------------------------------- this build
-if [ -n "$PR_NUMBER" ]; then
-  TAG="v${GAME_VERSION}-pr.${PR_NUMBER}.build.${GITHUB_RUN_NUMBER}"
-  TITLE="v${GAME_VERSION} - PR #${PR_NUMBER} build ${GITHUB_RUN_NUMBER} (pre-release)"
-  KIND=pr
-  PLAY_URL="${SITE_URL}/preview/pr-${PR_NUMBER}/"
-elif release_exists "v${GAME_VERSION}"; then
-  TAG="v${GAME_VERSION}-build.${GITHUB_RUN_NUMBER}"
-  TITLE="v${GAME_VERSION} build ${GITHUB_RUN_NUMBER}"
-  KIND=release
-  PLAY_URL="${SITE_URL}/"
-else
-  TAG="v${GAME_VERSION}"
-  TITLE="v${GAME_VERSION}"
-  KIND=release
-  PLAY_URL="${SITE_URL}/"
-fi
-if [ -n "${RELEASE_TAG:-}" ] && [ "${1:-}" != "--tag-only" ]; then
-  TAG="$RELEASE_TAG"  # decided by the earlier --tag-only step of this run
-fi
-if [ "${1:-}" = "--tag-only" ]; then
-  # used before the web player is assembled (index.html shows its build tag)
-  echo "$TAG"
-  exit 0
-fi
-echo "tag: $TAG ($KIND)"
-
-# archive copy for the web player (original file names, played by ?build=)
-A="$WORK/archive/$TAG"
+# --------------------------------------------- archive copy (web player)
+A="$WORK/archive/$BUILD_ID"
 mkdir -p "$A"
 roms=()
 for rom in river_raid.gb river_raid_cute.gb; do
@@ -84,27 +89,50 @@ cp -f ci-out/assets-*.png "$A/" 2>/dev/null || true
 cp CHANGELOG.md "$A/CHANGELOG.txt"
 [ -f docs/DEVLOG.md ] && cp docs/DEVLOG.md "$A/DEVLOG.txt"
 
-# release assets (tagged file names)
+# ----------------------------------------------- release assets (line tag)
 R="$WORK/rel"
-cp river_raid.gb "$R/river_raid-${TAG}.gb"
-[ -f river_raid_cute.gb ] && cp river_raid_cute.gb "$R/river_raid_cute-${TAG}.gb"
-(zip -q -j "$R/river_raid-${TAG}-debug-symbols.zip" river_raid.map river_raid.noi) || true
-(cd _site && zip -q -r "$R/river_raid-${TAG}-web-player.zip" .) || true
+cp river_raid.gb "$R/river_raid-${LINE}.gb"
+[ -f river_raid_cute.gb ] && cp river_raid_cute.gb "$R/river_raid_cute-${LINE}.gb"
+(zip -q -j "$R/river_raid-${LINE}-debug-symbols.zip" river_raid.map river_raid.noi) || true
+(cd _site && zip -q -r "$R/river_raid-${LINE}-web-player.zip" .) || true
 cp -f ci-out/assets-*.png "$R/" 2>/dev/null || true
 cp CHANGELOG.md "$R/CHANGELOG.md"
 [ -f docs/DEVLOG.md ] && cp docs/DEVLOG.md "$R/DEVLOG.md"
+# build info file: which build the assets belong to
+{
+  echo "line:    ${LINE}"
+  echo "build:   ${BUILD_ID} (CI run ${GITHUB_RUN_NUMBER})"
+  echo "version: ${GAME_VERSION}"
+  echo "commit:  ${BUILD_SHA}"
+  echo "date:    $(date -u +'%Y-%m-%d %H:%M UTC')"
+  echo "lag:     $(python3 tools/site.py lag ci-out/perf.md)"
+} > "$R/BUILD-INFO.txt"
 
+# ------------------------------------------------------ release notes
+OLD_BODY="$WORK/old-body.md"
+: > "$OLD_BODY"
+if release_exists "$LINE"; then
+  gh release view "$LINE" --repo "$GITHUB_REPOSITORY" --json body -q .body > "$OLD_BODY" || true
+fi
+ROW="| [${BUILD_ID}](${SITE_URL}/?build=${BUILD_ID}) | v${GAME_VERSION} | [\`${BUILD_SHA::7}\`](${REPO_URL}/commit/${BUILD_SHA}) | $(date -u +'%Y-%m-%d %H:%M') | $(python3 tools/site.py lag ci-out/perf.md) |"
 SUMMARY="$(python3 tools/site.py notes CHANGELOG.md "$GAME_VERSION" --summary)"
 {
-  echo "**${TITLE}** - commit [\`${BUILD_SHA::7}\`](${REPO_URL}/commit/${BUILD_SHA}), CI build ${GITHUB_RUN_NUMBER}, $(date -u +'%Y-%m-%d %H:%M UTC')"
+  echo "**${TITLE}** - latest build \`${BUILD_ID}\`, commit [\`${BUILD_SHA::7}\`](${REPO_URL}/commit/${BUILD_SHA}), $(date -u +'%Y-%m-%d %H:%M UTC')"
   echo
-  echo "- Play in the browser: ${PLAY_URL} (alternative graphics: \`?theme=cute\`)"
-  echo "- Play exactly this build: ${SITE_URL}/?build=${TAG}"
-  echo "- ROMs: \`river_raid-${TAG}.gb\` (original Atari-style graphics), \`river_raid_cute-${TAG}.gb\` (cute graphics)"
-  echo "- Full history: [CHANGELOG.md](${REPO_URL}/blob/${BUILD_SHA}/CHANGELOG.md), [DEVLOG.md](${REPO_URL}/blob/${BUILD_SHA}/docs/DEVLOG.md)"
+  echo "This release is updated by every CI build of this line: the files below are always the newest build,"
+  echo "every earlier build stays listed in the build history and playable in the web player."
+  echo
+  echo "- Play the newest build: ${PLAY_URL} (alternative graphics: \`?theme=cute\`)"
+  echo "- All builds and versions: ${SITE_URL}/#all-versions"
+  echo "- ROMs: \`river_raid-${LINE}.gb\` (original Atari-style graphics), \`river_raid_cute-${LINE}.gb\` (cute graphics)"
+  echo "- History: [CHANGELOG.md](${REPO_URL}/blob/${BUILD_SHA}/CHANGELOG.md), [DEVLOG.md](${REPO_URL}/blob/${BUILD_SHA}/docs/DEVLOG.md)"
+  echo
+  echo "## Build history"
+  echo
+  python3 tools/site.py history "$OLD_BODY" "$ROW"
   echo
   if [ -f ci-out/perf.md ]; then
-    echo "<details><summary>Frame timing (PyBoy)</summary>"
+    echo "<details><summary>Frame timing of the newest build (PyBoy)</summary>"
     echo
     cat ci-out/perf.md
     echo
@@ -117,22 +145,35 @@ SUMMARY="$(python3 tools/site.py notes CHANGELOG.md "$GAME_VERSION" --summary)"
   echo
 } > "$WORK/notes.md"
 
-flags=(--target "$BUILD_SHA" --title "$TITLE" --notes-file "$WORK/notes.md" --generate-notes)
+# replace the release: the tag moves to the new commit, notes keep the history
+if release_exists "$LINE"; then
+  gh_ release delete "$LINE" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes
+  sleep 3
+fi
+flags=(--target "$BUILD_SHA" --title "$TITLE" --notes-file "$WORK/notes.md")
 if [ "$KIND" = pr ]; then flags+=(--prerelease --latest=false); else flags+=(--latest); fi
-if release_exists "$TAG"; then
-  # re-run of the same CI build: refresh the assets
-  gh_ release upload "$TAG" "$R"/* --repo "$GITHUB_REPOSITORY" --clobber
-else
-  gh_ release create "$TAG" "$R"/* --repo "$GITHUB_REPOSITORY" "${flags[@]}"
+gh_ release create "$LINE" "$R"/* --repo "$GITHUB_REPOSITORY" "${flags[@]}"
+
+# remove old-style per-build releases of this line (their builds stay in the web archive)
+if [ "$DRY_RUN" != 1 ]; then
+  mapfile -t old_tags < <(gh release list --repo "$GITHUB_REPOSITORY" --limit 300 --json tagName -q '.[].tagName' \
+    | { grep -E "$OLD_STYLE" || true; })
+  for old in "${old_tags[@]}"; do
+    echo "removing old-style release $old"
+    gh release delete "$old" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes </dev/null || true
+  done
 fi
 
-python3 tools/site.py index-add "$NEW_INDEX" --id "$TAG" --version "$GAME_VERSION" --kind "$KIND" \
-  --build "$GITHUB_RUN_NUMBER" ${PR_NUMBER:+--pr "$PR_NUMBER"} --sha "$BUILD_SHA" \
-  --release-url "${REPO_URL}/releases/tag/${TAG}" --summary "$SUMMARY" "${roms[@]}"
+python3 tools/site.py index-add "$NEW_INDEX" --id "$BUILD_ID" --line "$LINE" --version "$GAME_VERSION" \
+  --kind "$KIND" --build "$GITHUB_RUN_NUMBER" ${PR_NUMBER:+--pr "$PR_NUMBER"} --sha "$BUILD_SHA" \
+  --release-url "${REPO_URL}/releases/tag/${LINE}" --summary "$SUMMARY" \
+  --lag "$(python3 tools/site.py lag ci-out/perf.md)" "${roms[@]}"
 
 # --------------------------------------------------- back-fill older versions
 if [ -z "$PR_NUMBER" ] && [ -f tools/history.txt ]; then
-  { grep -v '^\s*#' tools/history.txt || true; } | while read -r hv hsha _note; do
+  # read the list on fd 3: make / git / gh inside the loop must not eat its lines
+  # (v0.10.0 was skipped this way on the first main build)
+  while read -r -u 3 hv hsha _note; do
     [ -n "${hv:-}" ] || continue
     htag="v${hv}"
     if release_exists "$htag"; then continue; fi
@@ -167,7 +208,7 @@ if [ -z "$PR_NUMBER" ] && [ -f tools/history.txt ]; then
     {
       echo "**v${hv}** - commit [\`${hsha::7}\`](${REPO_URL}/commit/${hsha}) (${hdate}), released later from the project history (${_note:-})."
       echo
-      echo "- Play exactly this version: ${SITE_URL}/?build=${htag}"
+      echo "- Play this version: ${SITE_URL}/?build=${htag}"
       echo
       echo "## Changes in v${hv} (CHANGELOG.md)"
       echo
@@ -175,11 +216,11 @@ if [ -z "$PR_NUMBER" ] && [ -f tools/history.txt ]; then
     } > "$WORK/notes-$hv.md"
     gh_ release create "$htag" "$hr"/* --repo "$GITHUB_REPOSITORY" --target "$hsha" --title "v${hv}" \
       --notes-file "$WORK/notes-$hv.md" --latest=false || { echo "::warning::release $htag failed"; continue; }
-    python3 tools/site.py index-add "$NEW_INDEX" --id "$htag" --version "$hv" --kind history \
+    python3 tools/site.py index-add "$NEW_INDEX" --id "$htag" --line "$htag" --version "$hv" --kind history \
       --sha "$hsha" --date "$hdate" --release-url "${REPO_URL}/releases/tag/${htag}" \
       --summary "$hsum" "${hroms[@]}"
     git worktree remove --force "$wt" || true
-  done
+  done 3< <(grep -v '^\s*#' tools/history.txt || true)
 fi
 
 # ------------------------------------------------------------------ gh-pages
@@ -214,12 +255,12 @@ publish_pages() {
     echo "gh-pages: nothing to publish"
     return 0
   fi
-  git -C "$P" commit -q -m "Publish ${TAG} (${BUILD_SHA::7})"
+  git -C "$P" commit -q -m "Publish ${BUILD_ID} (${BUILD_SHA::7})"
   git -C "$P" push -q origin gh-pages
 }
 
 if [ "$DRY_RUN" = 1 ]; then
-  echo "DRY_RUN: skip gh-pages"; cat "$NEW_INDEX"; exit 0
+  echo "DRY_RUN: skip gh-pages"; cat "$WORK/notes.md"; cat "$NEW_INDEX"; exit 0
 fi
 # another run may push gh-pages at the same time: start again from a fresh clone
 for attempt in 1 2 3 4; do

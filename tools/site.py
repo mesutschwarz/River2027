@@ -19,6 +19,13 @@ usage:
 
   python3 tools/site.py index-merge VERSIONS_JSON NEW_JSON
       Add every build of NEW_JSON (written by index-add) to VERSIONS_JSON.
+
+  python3 tools/site.py lag PERF_MD
+      Print the lag frames of a profile as "DMG 0 / CGB 0" ("n/a" if missing).
+
+  python3 tools/site.py history OLD_RELEASE_BODY NEW_ROW
+      Print the "Build history" table of a release: NEW_ROW on top, then the
+      rows of the previous release body (between the history markers).
 """
 import argparse
 import datetime
@@ -62,12 +69,66 @@ def summary_of(section):
     return ""
 
 
+# ------------------------------------------------------ release history
+HIST_START = "<!-- build-history:start -->"
+HIST_END = "<!-- build-history:end -->"
+HIST_HEAD = "| Build | Version | Commit | Date (UTC) | Lag frames |\n|---|---|---|---|---|"
+
+
+def lag_of(path):
+    if not os.path.exists(path):
+        return "n/a"
+    out = []
+    for line in open(path, encoding="utf-8"):
+        m = re.match(r"^\|\s*(DMG|CGB)\s*\|\s*\d+\s*\|\s*(\d+)\s*\|", line)
+        if m:
+            out.append("%s %s" % (m.group(1), m.group(2)))
+    return " / ".join(out) if out else "n/a"
+
+
+def history(old_body_path, new_row):
+    rows = []
+    if os.path.exists(old_body_path):
+        body = open(old_body_path, encoding="utf-8").read()
+        if HIST_START in body and HIST_END in body:
+            block = body.split(HIST_START, 1)[1].split(HIST_END, 1)[0]
+            rows = [l.strip() for l in block.splitlines()
+                    if l.strip().startswith("| [") and l.strip() != new_row.strip()]
+    return "\n".join([HIST_START, HIST_HEAD, new_row.strip()] + rows + [HIST_END])
+
+
 # ---------------------------------------------------------- version index
 def load_index(path):
     if not os.path.exists(path):
         return []
     with open(path, encoding="utf-8") as f:
-        return json.load(f).get("builds", [])
+        entries = json.load(f).get("builds", [])
+    for e in entries:
+        normalize_legacy(e)
+    return entries
+
+
+def normalize_legacy(e):
+    """Entries written before release lines (v0.12.0 build 26/27) have no
+    "line": map old per-build tags to their line and point the release link
+    at the line release (old per-build releases are deleted)."""
+    if e.get("line"):
+        return
+    eid = e.get("id") or ""
+    m = re.match(r"^v\d+\.\d+\.\d+-pr\.(\d+)\.build\.\d+$", eid)
+    if m:
+        e["line"] = "pr-" + m.group(1)
+    else:
+        m = re.match(r"^(v\d+\.\d+\.\d+)(-build\.\d+)?$", eid)
+        e["line"] = m.group(1) if m else eid
+    url = e.get("release_url") or ""
+    if "/releases/tag/" in url:
+        base = url.split("/releases/tag/")[0]
+        if m and e["line"].startswith("pr-"):
+            # PR merged before line releases existed: link the pull request
+            e["release_url"] = base + "/pull/" + e["line"][3:]
+        else:
+            e["release_url"] = base + "/releases/tag/" + e["line"]
 
 
 def save_index(path, entries, new_entries):
@@ -90,7 +151,9 @@ def index_add(args):
         roms.append({"label": label, "file": fname})
     entry = {
         "id": args.id,
+        "line": args.line or args.id,
         "version": args.version,
+        "lag": args.lag,
         "kind": args.kind,
         "build": args.build,
         "pr": args.pr,
@@ -115,6 +178,8 @@ def main():
     p = sub.add_parser("index-add")
     p.add_argument("file")
     p.add_argument("--id", required=True)
+    p.add_argument("--line", help="release line (GitHub release tag) the build belongs to")
+    p.add_argument("--lag", help="lag frames text, e.g. 'DMG 0 / CGB 0'")
     p.add_argument("--version", required=True)
     p.add_argument("--kind", required=True, choices=["release", "pr", "history"])
     p.add_argument("--build", type=int)
@@ -127,6 +192,11 @@ def main():
     p = sub.add_parser("index-merge")
     p.add_argument("file")
     p.add_argument("new")
+    p = sub.add_parser("lag")
+    p.add_argument("perf_md")
+    p = sub.add_parser("history")
+    p.add_argument("old_body")
+    p.add_argument("row")
     args = ap.parse_args()
 
     if args.cmd == "patch-binjgb":
@@ -134,6 +204,10 @@ def main():
     elif args.cmd == "notes":
         sec = changelog_section(args.changelog, args.version)
         print(summary_of(sec) if args.summary else sec)
+    elif args.cmd == "lag":
+        print(lag_of(args.perf_md))
+    elif args.cmd == "history":
+        print(history(args.old_body, args.row))
     elif args.cmd == "index-merge":
         save_index(args.file, load_index(args.file), load_index(args.new))
     else:
