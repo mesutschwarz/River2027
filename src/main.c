@@ -592,6 +592,14 @@ void main(void)
             stream_tr = 0;
             game.new_block_pending = 0;
         }
+        else if (ctx & PERF_CTX_ROWWRITE)
+        {
+            /* A BG row (+ CGB attribute row) was written in this frame's
+             * VBlank: no second heavy job in the same iteration. CI measured
+             * ROWBUILD+ROWWRITE at up to 156 / 154 scanlines on CGB (1 lag
+             * frame in v0.11.0). A 4-row block still streams in 8 frames, well
+             * before it scrolls into view (24 px = 12 frames at top speed). */
+        }
         else if (!prebuilt_ready && stream_tr < 4)
         {
             /* Never build a row in the same frame as river_gen_next_block():
