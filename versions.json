@@ -1,0 +1,25 @@
+{
+ "builds": [
+  {
+   "id": "v0.12.0-pr.3.build.26",
+   "version": "0.12.0",
+   "kind": "pr",
+   "build": 26,
+   "pr": 3,
+   "sha": "f0739230b9398e00273b45cedcfe0b2b45f641d0",
+   "date": "2026-12-04T13:19:44Z",
+   "release_url": "https://github.com/mesutschwarz/River2027/releases/tag/v0.12.0-pr.3.build.26",
+   "summary": "Build tracking and repository quality: every build is kept, released and playable, and the web player never uses a cached ROM.",
+   "roms": [
+    {
+     "label": "original",
+     "file": "river_raid.gb"
+    },
+    {
+     "label": "cute",
+     "file": "river_raid_cute.gb"
+    }
+   ]
+  }
+ ]
+}

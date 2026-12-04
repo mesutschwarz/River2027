@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <title>River Raid GB (GBDK-2020 port)</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; font-family: system-ui, sans-serif; background: #10141c; color: #e6e6e6; }
+    main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+    h1 { margin: 0 0 4px; font-size: 1.6rem; }
+    h1 small { font-size: 0.9rem; font-weight: normal; color: #9aa4b2; }
+    h2 { font-size: 1.2rem; margin: 32px 0 8px; }
+    .sub { margin: 0 0 20px; color: #9aa4b2; }
+    .layout { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+    .screen { flex: 1 1 480px; aspect-ratio: 160 / 144; min-width: 280px; max-width: 640px;
+              border: 2px solid #2b3445; border-radius: 8px; overflow: hidden; background: #000; }
+    .screen iframe { width: 100%; height: 100%; border: 0; display: block; }
+    aside { flex: 1 1 300px; }
+    table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #2b3445; vertical-align: top; }
+    kbd { background: #2b3445; border-radius: 4px; padding: 1px 6px; font-size: 0.85rem; }
+    code { font-size: 0.85rem; }
+    a { color: #7cc4ff; }
+    .muted { color: #9aa4b2; font-size: 0.85rem; }
+    .now { background: #1a2130; border: 1px solid #2b3445; border-radius: 6px; padding: 8px 10px; font-size: 0.88rem; }
+    .themes a.active, #versions tr.current td:first-child { font-weight: bold; color: #ffd866; }
+    .badge { display: inline-block; border-radius: 4px; padding: 0 6px; font-size: 0.75rem; margin-left: 4px; }
+    .b-release { background: #1f6f3f; } .b-pr { background: #6f4f1f; } .b-history { background: #3f4f6f; }
+    .btn { display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px; border: 1px solid #2b3445;
+           border-radius: 4px; text-decoration: none; font-size: 0.85rem; }
+    .btn:hover { background: #1a2130; }
+    .summary { color: #c2cad6; font-size: 0.85rem; max-width: 420px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>River Raid GB <small id="version">v0.12.0</small></h1>
+  <p class="sub">Game Boy port of the Atari 2600 River Raid level generator and gameplay, built with GBDK-2020.
+    Click the screen once so it receives keyboard input.</p>
+  <div class="layout">
+    <div class="screen"><iframe id="emu" title="River Raid GB emulator" allow="autoplay; fullscreen"></iframe></div>
+    <aside>
+      <div class="now">Now playing: <b id="now-build">this build</b> &middot; <span id="now-rom"></span><br>
+        <span class="muted">ROM check (downloaded fresh, never from the browser cache):</span>
+        <span id="rom-check">&hellip;</span></div>
+      <p class="themes">Graphics:
+        <a id="t-original" href="?theme=original">Original (Atari 2600 look)</a> &middot;
+        <a id="t-cute" href="?theme=cute">Cute (alternative)</a></p>
+      <table>
+        <tr><th>Game Boy</th><th>Keyboard</th><th>Action</th></tr>
+        <tr><td>D-Pad</td><td><kbd>&larr;</kbd> <kbd>&rarr;</kbd></td><td>Steer</td></tr>
+        <tr><td>D-Pad</td><td><kbd>&uarr;</kbd> <kbd>&darr;</kbd></td><td>Accelerate / brake</td></tr>
+        <tr><td>A / B</td><td><kbd>X</kbd> / <kbd>Z</kbd></td><td>Fire (also take off)</td></tr>
+        <tr><td>START</td><td><kbd>Enter</kbd></td><td>Start game (title / game over)</td></tr>
+        <tr><td>SELECT</td><td><kbd>Tab</kbd></td><td>Title: 1P / 2P &middot; In flight: guided / straight missile</td></tr>
+        <tr><td>&mdash;</td><td><kbd>Shift</kbd></td><td>Fast forward (emulator)</td></tr>
+        <tr><td>&mdash;</td><td><kbd>Backspace</kbd></td><td>Rewind (emulator)</td></tr>
+        <tr><td>&mdash;</td><td><kbd>[</kbd> <kbd>]</kbd></td><td>Change DMG palette (emulator)</td></tr>
+      </table>
+      <p><a id="rom" href="river_raid.gb" download>Download this ROM</a> &middot;
+        <a id="preview" href="ci/assets-original.png">Graphics preview</a></p>
+      <p><a href="CHANGELOG.txt">Changelog</a> &middot; <a href="DEVLOG.txt">Devlog</a> &middot;
+        <a href="https://github.com/mesutschwarz/River2027/releases">GitHub releases</a> &middot;
+        <a href="#all-versions">All versions</a></p>
+      <p class="muted">Build: <span id="build">v0.12.0 build 26 (v0.12.0-pr.3.build.26) - f073923 (2026-12-04 13:19 UTC, GBDK 4.6.0)</span><br>
+        Emulator: <a href="https://github.com/binji/binjgb">binjgb</a> (MIT) by Ben Smith.</p>
+    </aside>
+  </div>
+
+  <h2 id="all-versions">All versions</h2>
+  <p class="muted">Every CI build is kept: releases from <code>main</code>, pull request builds (pre-releases)
+    and older versions built from the project history. &ldquo;Play&rdquo; loads that exact ROM into the player above.</p>
+  <table id="versions">
+    <thead><tr><th>Version</th><th>Date (UTC)</th><th>Commit</th><th>Play</th><th>Files</th><th>Summary</th></tr></thead>
+    <tbody><tr><td colspan="6" class="muted">Loading versions.json&hellip;</td></tr></tbody>
+  </table>
+</main>
+<script>
+  /* Placeholders filled in by CI: site root of the Pages site relative to this
+   * page ("./" for main, "../../" for preview/pr-N/) and this build's tag. */
+  var SITE_ROOT = '../../';
+  var THIS_BUILD = 'v0.12.0-pr.3.build.26';
+  var REPO = 'mesutschwarz/River2027';
+
+  function el(tag, attrs, text) {
+    var e = document.createElement(tag);
+    var k;
+    for (k in (attrs || {})) { e.setAttribute(k, attrs[k]); }
+    if (text !== undefined && text !== null) { e.textContent = text; }
+    return e;
+  }
+  function noStore(url) {
+    return fetch(url + (url.indexOf('?') < 0 ? '?' : '&') + 'nocache=' + Date.now(), {cache: 'no-store'});
+  }
+  function hex(buf) {
+    return Array.prototype.map.call(new Uint8Array(buf), function (b) {
+      return ('0' + b.toString(16)).slice(-2);
+    }).join('');
+  }
+
+  var params = new URLSearchParams(window.location.search);
+  var theme = params.get('theme') === 'cute' ? 'cute' : 'original';
+  var buildId = params.get('build');
+
+  /* ROM check: download the ROM again, show its version tag, size and SHA-256 */
+  function checkRom(url) {
+    var out = document.getElementById('rom-check');
+    noStore(url).then(function (r) {
+      if (!r.ok) { throw new Error('HTTP ' + r.status); }
+      return r.arrayBuffer();
+    }).then(function (buf) {
+      var bytes = new Uint8Array(buf);
+      var text = '';
+      var i;
+      for (i = 0; i < bytes.length; i++) { text += (bytes[i] >= 32 && bytes[i] < 127) ? String.fromCharCode(bytes[i]) : '\n'; }
+      var m = text.match(/RIVER RAID GB v[0-9.]+( [a-z]+)?/);
+      var tag = m ? m[0] : '(no version tag - built before v0.10.0)';
+      var info = tag + ', ' + bytes.length + ' bytes';
+      if (window.crypto && crypto.subtle) {
+        return crypto.subtle.digest('SHA-256', buf).then(function (d) {
+          out.textContent = info + ', sha256 ' + hex(d).slice(0, 16);
+        });
+      }
+      out.textContent = info;
+    }).catch(function (e) { out.textContent = 'failed: ' + e.message; });
+  }
+
+  function start(romUrl, label) {
+    document.getElementById('emu').src = 'play.html?rom=' + encodeURIComponent(romUrl) + '&t=' + Date.now();
+    document.getElementById('rom').href = romUrl;
+    document.getElementById('now-rom').textContent = label;
+    checkRom(romUrl);
+  }
+
+  function playLink(id, label) {
+    return SITE_ROOT + 'index.html?build=' + encodeURIComponent(id) + '&theme=' + encodeURIComponent(label);
+  }
+
+  function renderVersions(builds) {
+    var tbody = document.querySelector('#versions tbody');
+    tbody.innerHTML = '';
+    if (!builds.length) {
+      tbody.appendChild(el('tr')).appendChild(el('td', {colspan: '6', 'class': 'muted'}, 'No archived builds yet.'));
+      return;
+    }
+    builds.forEach(function (b) {
+      var tr = el('tr', (b.id === (buildId || THIS_BUILD)) ? {'class': 'current'} : {});
+      var td = el('td', {}, b.id);
+      td.appendChild(el('span', {'class': 'badge b-' + b.kind},
+        b.kind === 'pr' ? 'PR #' + b.pr : (b.kind === 'history' ? 'history' : 'release')));
+      tr.appendChild(td);
+      tr.appendChild(el('td', {}, (b.date || '').replace('T', ' ').replace(/:\d\dZ$|[+-]\d\d:\d\d$/, '')));
+      td = el('td');
+      if (b.sha) {
+        td.appendChild(el('a', {href: 'https://github.com/' + REPO + '/commit/' + b.sha}, b.sha.slice(0, 7)));
+      }
+      tr.appendChild(td);
+      var play = el('td');
+      var files = el('td');
+      (b.roms || []).forEach(function (r) {
+        play.appendChild(el('a', {'class': 'btn', href: playLink(b.id, r.label)}, '\u25B6 ' + r.label));
+        files.appendChild(el('a', {'class': 'btn', href: SITE_ROOT + 'builds/' + b.id + '/' + r.file, download: ''}, r.file));
+      });
+      files.appendChild(el('a', {'class': 'btn', href: SITE_ROOT + 'builds/' + b.id + '/CHANGELOG.txt'}, 'changelog'));
+      if (b.release_url) { files.appendChild(el('a', {'class': 'btn', href: b.release_url}, 'release')); }
+      tr.appendChild(play);
+      tr.appendChild(files);
+      tr.appendChild(el('td', {'class': 'summary'}, b.summary || ''));
+      tbody.appendChild(tr);
+    });
+  }
+
+  document.getElementById('t-' + theme).className = 'active';
+  if (buildId) {
+    document.getElementById('t-original').href = '?build=' + encodeURIComponent(buildId) + '&theme=original';
+    document.getElementById('t-cute').href = '?build=' + encodeURIComponent(buildId) + '&theme=cute';
+  }
+
+  noStore(SITE_ROOT + 'versions.json').then(function (r) {
+    if (!r.ok) { throw new Error('HTTP ' + r.status); }
+    return r.json();
+  }).catch(function () { return {builds: []}; }).then(function (data) {
+    var builds = data.builds || [];
+    renderVersions(builds);
+    if (!buildId) { return; }
+    var b = builds.filter(function (x) { return x.id === buildId; })[0];
+    if (!b || !b.roms || !b.roms.length) {
+      document.getElementById('now-build').textContent = buildId + ' (not found - playing this build)';
+      start(theme === 'cute' ? 'river_raid_cute.gb' : 'river_raid.gb', theme);
+      return;
+    }
+    var rom = b.roms.filter(function (x) { return x.label === theme; })[0] || b.roms[0];
+    document.getElementById('now-build').textContent = b.id;
+    document.getElementById('version').textContent = 'v' + b.version + ' (archived build)';
+    document.getElementById('preview').href = SITE_ROOT + 'builds/' + b.id + '/assets-' + rom.label + '.png';
+    start(SITE_ROOT + 'builds/' + b.id + '/' + rom.file, rom.label);
+  });
+
+  if (!buildId) {
+    document.getElementById('now-build').textContent = THIS_BUILD;
+    document.getElementById('preview').href = 'ci/assets-' + theme + '.png';
+    start(theme === 'cute' ? 'river_raid_cute.gb' : 'river_raid.gb', theme);
+  }
+</script>
+</body>
+</html>

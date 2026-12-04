@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <title>River Raid GB - emulator</title>
+  <!-- binjgb (MIT, https://github.com/binji/binjgb) web front-end files are
+       copied next to this page by the GitHub Actions workflow. The element
+       ids below are the ones expected by binjgb's simple.js / simple.css.
+       play.html?rom=<url> plays that ROM (default river_raid.gb). CI patches
+       simple.js (tools/site.py patch-binjgb) so the ROM is always downloaded
+       again (cache: no-store + unique query), never taken from the browser
+       cache. The scripts are loaded with a unique query for the same reason. -->
+  <link rel="stylesheet" href="simple.css">
+</head>
+<body>
+  <div id="game">
+    <canvas id="mainCanvas" width="160" height="144">Your browser does not support canvas.</canvas>
+  </div>
+  <div id="controller">
+    <div id="controller_dpad">
+      <div id="controller_left"></div>
+      <div id="controller_right"></div>
+      <div id="controller_up"></div>
+      <div id="controller_down"></div>
+    </div>
+    <div id="controller_select" class="capsuleBtn">Select</div>
+    <div id="controller_start" class="capsuleBtn">Start</div>
+    <div id="controller_b" class="roundBtn">B</div>
+    <div id="controller_a" class="roundBtn">A</div>
+  </div>
+  <script>
+    (function () {
+      var t = Date.now();
+      function load(src, next) {
+        var s = document.createElement('script');
+        s.src = src + '?t=' + t;
+        if (next) { s.onload = next; }
+        document.body.appendChild(s);
+      }
+      load('binjgb.js', function () { load('simple.js'); });
+    })();
+  </script>
+</body>
+</html>
