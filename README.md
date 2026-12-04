@@ -7,54 +7,21 @@ The primary goal of this project is **1:1 behavioral parity** with the original 
 **Current version:** see [`VERSION`](VERSION) and [`CHANGELOG.md`](CHANGELOG.md) (every change, fix and feature is recorded there).
 
 **Play in the browser** (binjgb WebAssembly emulator, built by CI):
-- Latest `main`: https://mesutschwarz.github.io/River2027/
+- Latest `main`: https://mesutschwarz.github.io/River2027/ (alternative graphics: `?theme=cute`)
 - Pull request previews: `https://mesutschwarz.github.io/River2027/preview/pr-<N>/`
-- Graphics preview of a build: `.../ci/assets.png` (linked on the page)
+- Graphics previews of a build: `.../ci/assets-original.png`, `.../ci/assets-cute.png` (linked on the page)
 
 ---
 
 ## Table of Contents
 
-- [River Raid — Game Boy Port (GBDK-2020)](#river-raid--game-boy-port-gbdk-2020)
-  - [Table of Contents](#table-of-contents)
-  - [1. Project Overview \& Controls](#1-project-overview--controls)
-    - [Features](#features)
-    - [Controls](#controls)
-  - [2. Building \& Running](#2-building--running)
-    - [Prerequisites](#prerequisites)
-    - [Build Commands](#build-commands)
-    - [Host Tests](#host-tests)
-    - [Versioning](#versioning)
-    - [Continuous Integration \& Web Player](#continuous-integration--web-player)
-    - [Frame-Timing Profiler](#frame-timing-profiler)
-  - [3. How the Atari 2600 Version Works \& How We Ported It](#3-how-the-atari-2600-version-works--how-we-ported-it)
-    - [3.1 Separating Game Logic from the TIA Display Kernel](#31-separating-game-logic-from-the-tia-display-kernel)
-    - [3.2 The Two PRNGs](#32-the-two-prngs)
-    - [3.3 Section Lifecycle \& Two-Deep Checkpointing](#33-section-lifecycle--two-deep-checkpointing)
-    - [3.4 The 4-State Island Machine](#34-the-4-state-island-machine)
-    - [3.5 Eliminating Atari Playfield Tables (`river_row_width`)](#35-eliminating-atari-playfield-tables-river_row_width)
-    - [3.6 Object Spawning \& Inverting `CalcPosX`](#36-object-spawning--inverting-calcposx)
-    - [3.7 The Scroll-In Speed Discovery](#37-the-scroll-in-speed-discovery)
-  - [4. Game Boy Hardware Mapping \& Performance Architecture](#4-game-boy-hardware-mapping--performance-architecture)
-    - [4.1 Why Atari Geometry Maps 1:1 to 8×8 Tiles](#41-why-atari-geometry-maps-11-to-88-tiles)
-    - [4.2 Memory, VRAM \& Tile Layout](#42-memory-vram--tile-layout)
-    - [4.3 Keeping a Locked 60 FPS (VBlank Budget \& Ring Streaming)](#43-keeping-a-locked-60-fps-vblank-budget--ring-streaming)
-    - [4.4 Window HUD \& Composited Fuel Needle](#44-window-hud--composited-fuel-needle)
-    - [4.5 Graphics \& Palettes](#45-graphics--palettes)
-  - [5. Codebase Reference](#5-codebase-reference)
-    - [5.1 Directory Structure](#51-directory-structure)
-    - [5.2 `river_gen.h / .c` — Procedural Level Engine](#52-river_genh--c--procedural-level-engine)
-    - [5.3 `river_map.h / .c` — Geometry-to-Tilemap Mapper](#53-river_maph--c--geometry-to-tilemap-mapper)
-    - [5.4 `game_logic.h / .c` — Physics, Enemies, Collisions \& Scoring](#54-game_logich--c--physics-enemies-collisions--scoring)
-    - [5.5 `main.c` — GBDK Hardware Loop \& Rendering](#55-mainc--gbdk-hardware-loop--rendering)
-    - [5.6 `art/` and `src/assets/*` — Tile Data](#56-art-and-srcassets--tile-data)
-    - [5.7 `sound.h / .c` — Sound Effects](#57-soundh--c--sound-effects)
-  - [6. How to Customize \& Extend the Game](#6-how-to-customize--extend-the-game)
-    - [6.1 Changing Graphics](#61-changing-graphics)
-    - [6.2 Tuning Controls \& Gameplay Constants](#62-tuning-controls--gameplay-constants)
-    - [6.3 Changing PRNG Seeds or Difficulty Curves](#63-changing-prng-seeds-or-difficulty-curves)
-    - [6.4 Sound, Game Boy Color Palettes and 2-Player Mode](#64-sound-game-boy-color-palettes-and-2-player-mode)
-  - [7. Known Limitations \& Technical Notes](#7-known-limitations--technical-notes)
+- [1. Project Overview & Controls](#1-project-overview--controls)
+- [2. Building & Running](#2-building--running) (incl. [Graphics Themes](#graphics-themes), [Host Tests](#host-tests), [Versioning](#versioning), [CI & Web Player](#continuous-integration--web-player), [Profiler](#frame-timing-profiler))
+- [3. How the Atari 2600 Version Works & How We Ported It](#3-how-the-atari-2600-version-works--how-we-ported-it)
+- [4. Game Boy Hardware Mapping & Performance Architecture](#4-game-boy-hardware-mapping--performance-architecture)
+- [5. Codebase Reference](#5-codebase-reference)
+- [6. How to Customize & Extend the Game](#6-how-to-customize--extend-the-game)
+- [7. Known Limitations & Technical Notes](#7-known-limitations--technical-notes)
 
 ---
 
@@ -66,10 +33,11 @@ The primary goal of this project is **1:1 behavioral parity** with the original 
 - **Faithful Physics & Rules**: Fractional horizontal inertia, vertical speed (`64..254`) returning automatically to cruise (`128`), fuel drain/refuel rates, enemy patrol activation/bank-bouncing, bonus lives every 10,000 points, guided vs. straight missiles, and Atari `MaxOut` (`!!!!!!` above 999,990 points).
 - **1 or 2 Players**: Alternating 2-player mode like Atari `SwapPlayers` (per-player level, checkpoint, lives and score).
 - **Sound**: Engine hum, missile, explosions, refuel and low-fuel warning, bonus-life jingle (DMG APU).
-- **Game Boy Color**: Bright/dark green river sections, grey road with yellow markings, an individual palette for every object; still runs on the original DMG with shaded 3-colour sprites.
-- **Locked 60 FPS**: 0 lag frames measured in CI (see [Frame-Timing Profiler](#frame-timing-profiler)).
+- **Atari 2600-Style Graphics** (default `original` theme): Game Boy sprites drawn in the style of the Atari version with Atari-like colour bands (yellow jet, tan/green/navy helicopter, red-and-white FUEL depot with see-through letters, white house with black roof, olive bridge with brown posts, grey road with yellow centre line), Atari river blue and green banks. Runs on the original DMG in 4 shades of grey.
+- **Alternative `cute` Graphics Theme**: shaded Game Boy-style artwork (`make THEME=cute`, or `?theme=cute` on the web page).
+- **Locked 60 FPS**: lag frames are measured in CI (see [Frame-Timing Profiler](#frame-timing-profiler)).
 - **Atari-Style Window HUD**: Centered 6-digit score, boxed `E | 1/2 | F` fuel gauge with a 32-step sliding needle, lives counter, player indicator, and copyright footer.
-- **Editable ASCII Artwork**: All graphics are drawn as text pictures in `art/` and converted to C by `tools/gen_assets.py`; no pixel data is hardcoded inside game logic.
+- **Editable Text Artwork**: All graphics and colours are text files in `art/`, converted to C by `tools/gen_assets.py`; no pixel data is hardcoded inside game logic.
 
 ### Controls
 
@@ -89,7 +57,7 @@ Web player keyboard: arrows = D-Pad, **X** = A, **Z** = B, **Enter** = START, **
 
 ### Prerequisites
 - **GBDK-2020** 4.2 or newer (CI uses **4.6.0**).
-- **Python 3** for `make assets` / `make check` (and Pillow for the graphics preview).
+- **Python 3** for `make assets` / `make check` (and Pillow for the graphics previews).
 - Any accurate Game Boy emulator (**BGB**, **SameBoy**, **Emulicious**, or **mGBA**) or real DMG/GBC hardware via flashcart — or just the web player above.
 
 ### Build Commands
@@ -99,12 +67,22 @@ Web player keyboard: arrows = D-Pad, **X** = A, **Z** = B, **Enter** = START, **
 export GBDK_HOME=/path/to/gbdk
 
 make clean
-make            # river_raid.gb
-make assets     # after editing art/*.txt: regenerate src/assets/*.c
-make check      # version numbers consistent + generated assets up to date
+make                # river_raid.gb       (original Atari 2600-style graphics)
+make THEME=cute     # river_raid_cute.gb  (alternative cute graphics)
+make assets         # after editing art/...: regenerate src/assets/...
+make check          # version numbers consistent + generated assets up to date
 ```
 
-This produces `river_raid.gb` in the project root, along with `.map` and `.noi` debug files for BGB/Emulicious. Build outputs are not committed; CI builds them.
+This produces the ROM in the project root, along with `.map` and `.noi` debug files for BGB/Emulicious. Build outputs are not committed; CI builds them.
+
+### Graphics Themes
+
+| Theme | Command | ROM | Look |
+|---|---|---|---|
+| `original` (default) | `make` | `river_raid.gb` | Atari 2600-style sprites and colours |
+| `cute` | `make THEME=cute` | `river_raid_cute.gb` | Shaded Game Boy-style redraw (v0.10.0) |
+
+A theme is a directory `art/<theme>/` with `sprites.txt`, `background.txt` and `palettes.txt`; the HUD (`art/hud.txt`) is shared. Game logic, tile indices and timing are identical in every theme. See [4.5](#45-graphics--palettes) and [6.1](#61-changing-graphics).
 
 ### Host Tests
 
@@ -118,7 +96,7 @@ Compiles `test/test_runner.c` with the host `gcc` (strict C89, `-Werror`) agains
 |---|---|
 | 1 | `river_gen.c` bit-identical to the frozen reference (`test/reference/`) over 3,000,000 blocks with random crashes |
 | 2 | Golden values from `Technical.md` (first blocks, level 2 start, islands) |
-| 3 | `river_build_tile_row()` identical to the frozen Stage 8 builder for all 450 shapes × 4 rows |
+| 3 | `river_build_tile_row()` identical to the frozen Stage 8 builder for all 450 shapes × 4 rows; road/bridge columns |
 | 4 | Scroll-in baseline (`world_y` 158), take-off survives, 32-step fuel needle |
 | 5 | `world_y` rebase keeps relative positions and BG ring rows |
 | 6 | Scoring, bonus life, `MaxOut` |
@@ -127,14 +105,14 @@ Compiles `test/test_runner.c` with the host `gcc` (strict C89, `-Werror`) agains
 | 9 | 400,000-frame random-input soak with invariants |
 | 10 | Autopilot (stay centred, keep firing) reaches level 2 |
 
-Plus a strict C89 syntax check of `main.c` and `sound.c`.
+Plus a strict C89 syntax check of `main.c`, `sound.c` and the generated assets of every theme.
 
 ### Versioning
 
 - Version format `MAJOR.MINOR.PATCH`; the single source of truth is the [`VERSION`](VERSION) file.
 - `src/version.h` and the newest `## [x.y.z]` heading in `CHANGELOG.md` must match it — `make check` (`tools/check_version.py`) and CI fail otherwise.
-- Every change set (pull request) gets a new release section in `CHANGELOG.md` and bumps **MINOR** (features, graphics, behaviour) or **PATCH** (bug fixes only). The rules are at the top of `CHANGELOG.md`.
-- Each CI run adds a **build number**: the web page shows `vX.Y.Z build N - <commit>`, artifacts are named `river_raid-vX.Y.Z-buildN-<sha>`, and the ROM contains the text `RIVER RAID GB vX.Y.Z`.
+- Every change set gets a new release section in `CHANGELOG.md` and bumps **MINOR** (features, graphics, behaviour) or **PATCH** (bug fixes only). The rules are at the top of `CHANGELOG.md`.
+- Each CI run adds a **build number**: the web page shows `vX.Y.Z build N - <commit>`, artifacts are named `river_raid-vX.Y.Z-buildN-<sha>`, and the ROM contains the text `RIVER RAID GB vX.Y.Z <theme>`.
 
 ### Continuous Integration & Web Player
 
@@ -142,10 +120,10 @@ Plus a strict C89 syntax check of `main.c` and `sound.c`.
 
 1. `make check` (version consistency, generated assets up to date).
 2. `make test` (fails the build on any test failure).
-3. Downloads GBDK-2020 4.6.0 (SHA-256 verified, cached), builds `river_raid.gb` and checks its version tag.
-4. Profiles the ROM with PyBoy (DMG + CGB) and reports lag frames and per-frame costs.
-5. Renders the graphics preview (`ci/assets.png`).
-6. Builds the web player: `web/` + the [binjgb](https://github.com/binji/binjgb) WebAssembly emulator (pinned commit) + the ROM + `CHANGELOG.txt`.
+3. Downloads GBDK-2020 4.6.0 (SHA-256 verified, cached), builds `river_raid.gb` and `river_raid_cute.gb` and checks their version/theme tags.
+4. Profiles `river_raid.gb` with PyBoy (DMG + CGB) and reports lag frames and per-frame costs.
+5. Renders the graphics previews (`ci/assets-original.png`, `ci/assets-cute.png`).
+6. Builds the web player: `web/` + the [binjgb](https://github.com/binji/binjgb) WebAssembly emulator (pinned commit) + both ROMs + `CHANGELOG.txt` (`index.html?theme=cute` plays the cute ROM).
 7. Uploads everything as an artifact, writes a job summary and comments on the PR.
 8. Publishes to the `gh-pages` branch: `main` at the root, pull requests under `preview/pr-<N>/`.
 
@@ -273,21 +251,21 @@ During the `79` scroll-in frames (`game_mode` `127 → 48`), `79 × 2 = 158` sca
 | **Viewport** | `160` scanlines | `112` scanlines (`14` tiles above Window) | `WY_REG = 112`, `WX_REG = 7` |
 | **Status Bar** | `~39` scanlines below kernel | `32` scanlines (`20 × 4` Window tiles) | Hardware Window layer |
 
-Checking all `450 × 4 = 1,800` possible tile rows revealed that **every riverbank and island edge in the entire game reduces to just 28 unique 8×8 tiles** (because bank edges step by at most ±1 PF column per double-scanline). Combined with 4 road tiles and 4 bridge tiles, the entire playfield needs only **36 BG tiles**.
+Checking all `450 × 4 = 1,800` possible tile rows revealed that **every riverbank and island edge in the entire game reduces to just 28 unique 8×8 tiles** (because bank edges step by at most ±1 PF column per double-scanline). Together with 4 road tiles and 12 bridge tiles (middle, left end and right end, 4 rows each) the entire playfield needs **44 BG tiles**.
 
 ### 4.2 Memory, VRAM & Tile Layout
 
 - **Shared `$9000` BG/Window Tile Data**:
-  - Slots `0..27`: 28 river/island tiles (`bg_tiles.c`)
+  - Slots `0..27`: 28 river/island tiles
   - Slots `28..31`: 4 road tiles (`tr = 0..3`)
-  - Slots `32..35`: 4 bridge tiles (`tr = 0..3`, replaced with `BG_TILE_WATER` when destroyed)
-  - Slots `36..67`: 32 HUD tiles (`hud_tiles.c`, including 2 dynamic VRAM slots `58..59` for the composited fuel needle, `!` for `MaxOut` and `P` for the player indicator)
+  - Slots `32..35`: 4 bridge middle tiles (columns 9..10), `36..39` bridge left end (column 8), `40..43` bridge right end (column 11); all replaced with `BG_TILE_WATER` when the bridge is destroyed
+  - Slots `44..75`: 32 HUD tiles (`hud_tiles.c`, including 2 dynamic VRAM slots `66..67` for the composited fuel needle, `!` for `MaxOut` and `P` for the player indicator)
 - **`$8000` Sprite Tile Data (`SPRITES_8x8`)**:
-  - Slots `0..20`: 21 sprite tiles (`sprite_tiles.c`) for Jet (`8×16`), Missile (`8×8`), Plane (`8×8`), Heli0/1 (`8×8`), Ship (`16×8`), Fuel (`8×24`), House + Tree (`16×16`), and Explosions (`8×8`).
+  - Slots `0..20`: 21 sprite tiles for Jet (`8×16`), Missile (`8×8`), Plane (`8×8`), Heli0/1 (`8×8`), Ship (`16×8`), Fuel (`8×24`), House + Tree (`16×16`), and Explosions (`8×8`).
 - **BG Ring Buffer (`32 × 32` tilemap)**:
   - `SCY_REG = (uint8_t)(0U - (uint8_t)game.world_y)` scrolls smoothly upward.
   - World coordinates map to BG tilemap rows via `wy_to_bg_row(wy, tr) = (13 - ((wy >> 3) + tr)) & 31`.
-- **Game Boy Color**: VRAM bank 1 holds the BG attribute map; each streamed row writes its palette (section, road or HUD, see [4.5](#45-graphics--palettes)), cached per BG row in `bg_row_pal[32]`.
+- **Game Boy Color**: VRAM bank 1 holds the BG attribute map; each streamed row writes its palettes (section, or road + bridge, see [4.5](#45-graphics--palettes)), cached per BG row in `bg_row_pal[32]`.
 
 ### 4.3 Keeping a Locked 60 FPS (VBlank Budget & Ring Streaming)
 
@@ -297,10 +275,10 @@ Game Boy VBlank is only **10 scanlines (~1.09 ms / ~1,140 M-cycles)** and a whol
 2. **Synchronized OAM DMA**: Because `shadow_OAM` is updated before `vsync()`, GBDK’s VBlank ISR triggers OAM DMA at the start of VBlank in lockstep with `SCY_REG`. Sprites are written directly into `shadow_OAM` (`PUT_SPR`) instead of three GBDK calls per sprite.
 3. **One VRAM job per VBlank**: either one BG row (20 bytes, plus 20 CGB attribute bytes when the palette changes) and/or the bridge clear, **or** the HUD update — never both. HUD updates wait (`hud_pending`) for a VBlank without a row stream.
 4. **One heavy CPU job per frame**: new-block bookkeeping, otherwise building the next BG row, otherwise HUD tile preparation. A new 32-px block spawns 24 px above the viewport, so its 4 rows are streamed well before they become visible. Full-screen spawns use `DISPLAY_OFF` / `DISPLAY_ON`.
-5. **Cheap hot paths**: `river_build_tile_row()` only computes the 1–3 edge columns per side; collisions only check blocks the jet or missile overlap; no 32-bit math or division (score is a 6-byte decimal array, `world_y` is rebased instead of widened).
+5. **Cheap hot paths**: `river_build_tile_row()` only computes the 1–3 edge columns per side; collisions only check blocks the jet or missile overlap; sprite attributes are constants; no 32-bit math or division (score is a 6-byte decimal array, `world_y` is rebased instead of widened).
 6. **LCD STAT Sprite Clipping (`LYC = 112`)**: `lcd_hud_isr()` runs `HIDE_SPRITES` at scanline 112 so river sprites slide cleanly behind the Window HUD, and `vbl_restore_isr()` runs `SHOW_SPRITES` inside the VBlank interrupt. ISRs are installed inside `CRITICAL { }`.
 
-Measured in CI (PyBoy, 3,600 frames): **0 lag frames** on DMG and CGB; the most expensive flying frame uses 147 of 154 scanlines, a typical flying frame ~96.
+The CI frame-timing table (PR comment / job summary) shows the current lag frames and per-frame costs.
 
 ### 4.4 Window HUD & Composited Fuel Needle
 
@@ -311,19 +289,32 @@ The Window (`WY = 112`, `WX = 7`, `20 × 4` tiles) recreates the Atari 2600 stat
 
 ### 4.5 Graphics & Palettes
 
-All tiles use the 4 Game Boy colour indices; on the DMG they map to the 4 grey shades (`BGP = OBP0 = 0xE4`), on the Game Boy Color every BG tile row and every sprite picks one of 8 palettes.
+All tiles use the 4 Game Boy colour indices; on the DMG they map to the 4 grey shades (`BGP = OBP0 = 0xE4`), on the Game Boy Color every BG tile and every sprite picks one of 8 palettes. The palette **slots** are fixed (`src/assets/palettes.h`), the **colours** come from the theme (`art/<theme>/palettes.txt`).
 
-| Index | Art char | DMG | BG section (0 / 1) | BG road (2) | HUD gauge (3) | HUD text (4) | Sprites |
-|---|---|---|---|---|---|---|---|
-| 0 | `.` | white | river blue | river blue (shot bridge) | yellow needle | — | transparent |
-| 1 | `-` | light grey | grass tuft | asphalt grey | grey background | grey background | light (highlights) |
-| 2 | `o` | dark grey | bank green (bright / dark) | yellow line, railings | — | — | mid (body) |
-| 3 | `#` | black | dark edge | dark edge | black frame, labels | yellow text | dark (outline) |
+The Atari 2600 draws each object in one colour **per scanline**. The `original` theme keeps that look by giving every object its own 3-colour sprite palette and mapping the Atari colour bands to palette colours (e.g. helicopter: tan rotor, dark green body, navy stripe). Transparent pixels show the river or bank, like the holes in the FUEL letters and house windows.
 
-- **BG palettes**: 0 bright section, 1 dark section (alternate per section like the Atari banks), 2 road/bridge (tile rows `tr` 0..2 of the road block; the grass strip above it keeps the section palette), 3 HUD gauge (window rows 1–2), 4 HUD text (window rows 0 and 3).
-- **Sprite palettes**: 0 jet + missile, 1 tanker, 2 fuel depot, 3 house, 4 explosions, 5 helicopter, 6 enemy jet, 7 tree. The house picture is two 8-px columns (house + tree) with separate palettes.
-- **Bridge hit**: the DMG inverts `BGP` for 23 frames; the CGB swaps palettes 0–2 with `bg_palettes_flash`.
-- Every sprite uses a dark outline (`#`) so it stays readable on both the white/blue river and the dark banks on the DMG.
+| BG palette | Used for | `original` colours 0 / 1 / 2 / 3 |
+|---|---|---|
+| 0 `PAL_BRIGHT`, 1 `PAL_DARK` | river, banks, islands, top row of the road block (alternate per section) | river blue / — / bank green / road edge grey |
+| 2 `PAL_ROAD` | road block rows `tr` 0..2, columns 0..7 and 12..19 | yellow line / grey asphalt / — / dark grey edge |
+| 3 `PAL_BRIDGE` | road block rows `tr` 0..2, columns 8..11 | river blue / olive / dark olive / brown |
+| 4 `PAL_HUD` | window rows 1–2 (fuel gauge) | yellow needle / grey / — / black |
+| 5 `PAL_HUD_TEXT` | window rows 0 and 3 (score, lives, logo) | — / grey / — / yellow |
+
+| Sprite palette | Object (`original`: colours 1 / 2 / 3) |
+|---|---|
+| 0 `SPAL_JET` | player jet, missile, crash debris (blue / brown / yellow) |
+| 1 `SPAL_ENEMY` | tanker (light blue / red-brown / black) |
+| 2 `SPAL_FUEL` | fuel depot (— / white / red) |
+| 3 `SPAL_HOUSE` | house (white / — / black) |
+| 4 `SPAL_EXPLOSION` | explosions (— / light green / yellow) |
+| 5 `SPAL_HELI` | helicopter (tan / dark green / navy) |
+| 6 `SPAL_PLANE` | enemy jet (three blues) |
+| 7 `SPAL_TREE` | tree (light green / — / olive) |
+
+- `HOUSE_TILES` in `palettes.txt` sets the palette of each of the 4 house tiles: `original` = house on top, tree below; `cute` = house left, tree right.
+- **Bridge hit**: the DMG inverts `BGP` for 23 frames; the CGB swaps palettes 0–3 with the theme's flash palettes.
+- On the DMG every theme shows colour 0..3 as white / light grey / dark grey / black (river white, banks dark grey).
 
 ---
 
@@ -335,30 +326,36 @@ All tiles use the 4 Game Boy colour indices; on the DMG they map to the 4 grey s
 River2027/
 ├── VERSION                     # game version (single source of truth)
 ├── CHANGELOG.md                # versioning rules + every change per release
-├── Makefile                    # make / make test / make assets / make check / make clean
+├── Makefile                    # make [THEME=...] / test / assets / check / clean
 ├── Technical.md                # Development history and design notes (Stages 1-8)
-├── .github/workflows/build.yml # CI: checks, tests, GBDK build, profile, previews, gh-pages
-├── art/                        # EDIT GRAPHICS HERE (ASCII pictures)
-│   ├── sprites.txt             # jet, missile, enemies, fuel, house + tree, explosions
-│   ├── background.txt          # bank texture, road and bridge tiles
-│   └── hud.txt                 # digits, fuel gauge, logo, ! and P
+├── .github/workflows/build.yml # CI: checks, tests, GBDK builds, profile, previews, gh-pages
+├── art/                        # EDIT GRAPHICS HERE (text pictures + colours)
+│   ├── hud.txt                 # digits, fuel gauge, logo, ! and P (all themes)
+│   ├── original/               # default theme: Atari 2600 look
+│   │   ├── sprites.txt
+│   │   ├── background.txt      # bank texture, road, bridge
+│   │   └── palettes.txt        # CGB colours, house tile palettes
+│   └── cute/                   # alternative theme (make THEME=cute)
+│       └── sprites.txt, background.txt, palettes.txt
 ├── src/
-│   ├── main.c                  # GBDK init, ISRs, VRAM streaming, OAM, HUD, CGB palettes, perf counters
+│   ├── main.c                  # GBDK init, ISRs, VRAM streaming, OAM, HUD, CGB attributes, perf counters
 │   ├── version.h               # GAME_VERSION_* (must match VERSION)
 │   ├── river_gen.h / .c        # Exact Atari 16-bit PRNG, island machine, spawning
 │   ├── river_map.h / .c        # PAT_TO_TILE[256] + river_build_tile_row()
 │   ├── game_logic.h / .c       # Physics, fuel, missiles, enemies, collisions, score, players
 │   ├── sound.h / .c            # APU sound effects
-│   └── assets/                 # GENERATED tile data (tools/gen_assets.py) + tile index headers
-│       ├── bg_tiles.h / .c
-│       ├── hud_tiles.h / .c
-│       └── sprite_tiles.h / .c
+│   └── assets/
+│       ├── bg_tiles.h, sprite_tiles.h, hud_tiles.h   # tile indices (shared)
+│       ├── palettes.h          # CGB palette slots (shared)
+│       ├── hud_tiles.c         # GENERATED from art/hud.txt
+│       ├── original/           # GENERATED: bg_tiles.c, sprite_tiles.c, theme.h
+│       └── cute/               # GENERATED: bg_tiles.c, sprite_tiles.c, theme.h
 ├── test/
 │   ├── test_runner.c           # Host test suite (make test)
 │   ├── gb/gb.h, gb/cgb.h       # Minimal GBDK mocks for host builds
 │   └── reference/              # Frozen Stage 8 generator and tile-row builder
 ├── tools/
-│   ├── gen_assets.py           # art/*.txt -> src/assets/*.c, --check, --preview
+│   ├── gen_assets.py           # art/ -> src/assets/, --check, --preview-dir, --theme
 │   ├── check_version.py        # VERSION / version.h / CHANGELOG consistency
 │   └── profile_rom.py          # PyBoy frame-timing profiler
 └── web/                        # Web player pages (binjgb is added by CI)
@@ -390,7 +387,7 @@ Translates logical `RiverBlock` descriptors into Game Boy tile indices.
 
 - **`PAT_TO_TILE[256]`**: Maps the 8-bit 4-row `(left_4px, right_4px)` signature `(p3<<6)|(p2<<4)|(p1<<2)|p0` to one of the 28 river/island tile IDs (`0..27`).
 - **`river_build_tile_row(const RiverBlock *b, uint8_t tr, uint8_t out_tiles[20])`**:
-  - If `b->is_road`, emits `BG_TILE_ROAD_BASE + tr` on columns `0..7` and `12..19`, and `BG_TILE_BRIDGE_BASE + tr` on columns `8..11`.
+  - If `b->is_road`, emits `BG_TILE_ROAD_BASE + tr` on columns `0..7` and `12..19`, `BG_TILE_BRIDGE_L_BASE + tr` on column `8`, `BG_TILE_BRIDGE_BASE + tr` on columns `9..10` and `BG_TILE_BRIDGE_R_BASE + tr` on column `11`.
   - Otherwise computes the 4 double-scanline widths `w[0..3]` for `tr` (`0..3`), fills solid bank / open water columns directly, evaluates `PAT_TO_TILE` only for the 1–3 edge columns, and mirrors symmetrically onto `19 - tc`. Host test `[3]` proves the output identical to the original per-column builder.
 
 ---
@@ -422,23 +419,24 @@ Maintains `GameState` (`slots[6]`, player/missile state, fuel, `score_digits[6]`
 ### 5.5 `main.c` — GBDK Hardware Loop & Rendering
 
 - **`wy_to_bg_row(block_wy, tr)`**: Maps world height to the 32-row BG ring buffer.
-- **`block_palette(b, tr)`**: CGB palette of a tile row (section, or road for road rows `tr` 0..2).
+- **`block_palette(b, tr)`**: CGB palette of a tile row (section, or `PAL_ROAD` for road rows `tr` 0..2; `write_bkg_row()` then puts `PAL_BRIDGE` into columns 8..11).
 - **`draw_all_slots_lcd_off()`**: Used on initial boot and respawn to safely write all 6 blocks (`24` rows) while `DISPLAY_OFF`.
 - **`clear_bridge_in_vram(block_wy)`**: Replaces columns `8..11` (`4×4` tiles) with `BG_TILE_WATER` when the bridge is destroyed.
 - **`prepare_fuel_gauge_needle()`**: Composites the 1-px fuel needle onto `needle_tile_top`/`needle_tile_bot` from `hud_tile_data`.
-- **`render_sprites()`**: Writes Jet, Missile, visible block entities and the two-copy bridge explosion straight into `shadow_OAM` (`PUT_SPR`) using `+8/+16` hardware OAM offsets, `S_FLIPX` mirroring, left/right tile swapping for 16-px mirrored sprites (`Ship`, `House`) and per-object CGB sprite palettes. Clears only `[spr .. prev_spr_count - 1]`.
+- **`render_sprites()`**: Writes Jet, Missile, visible block entities and the two-copy bridge explosion straight into `shadow_OAM` (`PUT_SPR`) using `+8/+16` hardware OAM offsets, `S_FLIPX` mirroring, left/right tile swapping for 16-px mirrored sprites (`Ship`, `House`) and per-object CGB sprite palettes (house tiles: `HOUSE_PAL_*` from `theme.h`). Clears only `[spr .. prev_spr_count - 1]`.
 - **`lcd_hud_isr()` / `vbl_restore_isr()`**: `LYC = 112` hides sprites under the Window HUD; VBlank restores `SHOW_SPRITES`.
 - **`perf_*` globals**: frame/lag counters and per-iteration cost used by `tools/profile_rom.py`.
-- **`game_version_tag[]`**: `"RIVER RAID GB vX.Y.Z"` stored in ROM.
+- **`game_version_tag[]`**: `"RIVER RAID GB vX.Y.Z <theme>"` stored in ROM.
 
 ---
 
-### 5.6 `art/` and `src/assets/*` — Tile Data
+### 5.6 `art/` and `src/assets/` — Tile Data & Palettes
 
-- `art/*.txt` are the **source** of all graphics: ASCII pictures using `.` `-` `o` `#` for colour 0..3 (legend in each file). A picture header `== NAME NAME ...` lists the 8×8 tiles it is cut into (left→right, top→bottom), so multi-tile objects are drawn in one piece.
-- `tools/gen_assets.py` writes `src/assets/bg_tiles.c`, `sprite_tiles.c` and `hud_tiles.c` (do not edit those by hand). The 28 river/island tiles are computed from their bank patterns and stamped with `BANK_TEXTURE`.
-- `src/assets/*.h` define tile counts and indices (`SPR_*`, `TILE_HUD_*`, `BG_TILE_*`) used by the game code; the generator places sprite tiles by these indices.
-- `python3 tools/gen_assets.py --preview preview.png` renders a mock game screen in DMG and CGB colours using the real palettes from `main.c`.
+- `art/` is the **source** of all graphics: text pictures using `.` `-` `o` `#` for colour 0..3 (legend in each file). A picture header `== NAME NAME ...` lists the 8×8 tiles it is cut into (left→right, top→bottom), so multi-tile objects (jet, ship, fuel, house, road block, bridge) are drawn in one piece. A tile name may repeat when the pixels are identical (the two middle bridge columns).
+- `art/<theme>/palettes.txt` holds the CGB colours (`#rrggbb`) of every palette slot, the bridge-hit flash palettes and `HOUSE_TILES`.
+- `tools/gen_assets.py` writes `src/assets/hud_tiles.c` and, per theme, `src/assets/<theme>/bg_tiles.c`, `sprite_tiles.c` and `theme.h` (do not edit those by hand). The 28 river/island tiles are computed from their bank patterns and stamped with `BANK_TEXTURE`.
+- `src/assets/*.h` define tile counts, indices (`SPR_*`, `TILE_HUD_*`, `BG_TILE_*`) and palette slots (`PAL_*`, `SPAL_*`) shared by all themes.
+- `python3 tools/gen_assets.py --preview-dir out` renders `out/assets-<theme>.png`: a mock game screen in DMG and CGB colours.
 
 ---
 
@@ -460,17 +458,19 @@ The Atari `DoSound` routine was not fully analysed; these are Game Boy-native ap
 
 ### 6.1 Changing Graphics
 
-1. Edit the pictures in `art/sprites.txt`, `art/background.txt` or `art/hud.txt` (keep the picture sizes and the `== NAME` headers).
-2. Run `make assets` (or `python3 tools/gen_assets.py`) to regenerate `src/assets/*.c`.
-3. Optional: `python3 tools/gen_assets.py --preview preview.png` to check the result in DMG and CGB colours.
-4. Add a `CHANGELOG.md` entry, bump `VERSION` / `src/version.h` if this starts a new release, then `make check`.
+1. Edit the pictures in `art/<theme>/sprites.txt`, `art/<theme>/background.txt`, `art/hud.txt`, or the colours in `art/<theme>/palettes.txt` (keep the picture sizes and the `== NAME` headers).
+2. Run `make assets` (or `python3 tools/gen_assets.py`) to regenerate `src/assets/`.
+3. Optional: `python3 tools/gen_assets.py --preview-dir out` to check the result in DMG and CGB colours.
+4. Build that theme (`make` or `make THEME=cute`).
+5. Add a `CHANGELOG.md` entry, bump `VERSION` / `src/version.h` if this starts a new release, then `make check`.
+
+New theme: copy `art/original/` to `art/<name>/`, add `<name>` to `THEMES` in the `Makefile`, run `make assets`, build with `make THEME=<name>`.
 
 Rules worth knowing:
-- **Sprites**: colour 0 is transparent; objects are drawn facing right (the game mirrors them). Keep a dark outline so objects stay visible on the DMG. The house picture is house (left 8 px) + tree (right 8 px) with separate CGB palettes.
-- **Road / bridge**: `ROAD_ROW_3` and `BRIDGE_ROW_3` use the section palette (grass, water), rows 0..2 the road palette — see [4.5](#45-graphics--palettes). Colour 0 in the bridge rows is water.
+- **Sprites**: colour 0 is transparent; objects are drawn facing right (the game mirrors them). Each object has one 3-colour palette (`SPAL_*`), the house picture has one per tile (`HOUSE_TILES`).
+- **Road / bridge**: the top tile row of the road block uses the section palette, rows 0..2 the road palette (columns 0..7, 12..19) and the bridge palette (columns 8..11) — see [4.5](#45-graphics--palettes). Colour 0 of the bridge palette must be the river colour (a shot bridge becomes water tiles).
 - **HUD**: keep the fuel gauge interior on rows 4..7 of the top and 0..5 of the bottom gauge tiles (the needle is drawn there by `prepare_fuel_gauge_needle()`).
-- **New tiles / bigger sprites**: add the index in the matching `src/assets/*.h`, draw it in `art/`, and use it in `main.c` (`render_sprites()` / HUD code).
-- Colours themselves are in `src/main.c` (`bg_palettes`, `bg_palettes_flash`, `spr_palettes`).
+- **New tiles / bigger sprites**: add the index in the matching `src/assets/*.h`, draw it in every theme, and use it in `main.c` (`render_sprites()` / HUD code).
 
 ### 6.2 Tuning Controls & Gameplay Constants
 
@@ -499,7 +499,7 @@ After any change run `make test`; CI also re-profiles the ROM and shows whether 
 
 All three are implemented (see [5.7](#57-soundh--c--sound-effects), [4.5](#45-graphics--palettes) and [5.4](#54-game_logich--c--physics-enemies-collisions--scoring)):
 - **Sound**: tweak the register values per effect in `src/sound.c`.
-- **CGB palettes**: edit `bg_palettes[]`, `bg_palettes_flash[]` and `spr_palettes[]` near the top of `src/main.c`; the graphics preview picks them up automatically.
+- **CGB palettes**: edit `art/<theme>/palettes.txt` and run `make assets`; the graphics preview picks them up automatically.
 - **2 players**: `PlayerState players[2]` holds `{ level, Save, Save2, lives, score_digits[6], initial_spawn, out }`; the swap happens in `finish_explosion()`.
 
 ---
@@ -507,6 +507,6 @@ All three are implemented (see [5.7](#57-soundh--c--sound-effects), [4.5](#45-gr
 ## 7. Known Limitations & Technical Notes
 
 1. **Sound is an approximation** of the Atari effects, not a register-level port of `DoSound`.
-2. **Profiler coverage**: the PyBoy script plays with simple scripted input and dies often, so frames from later levels (more planes, more sprites) are less covered. The worst measured frame uses 147 of 154 scanlines; future heavier features should be checked against the CI frame-timing table.
-3. **Graphics are original Game Boy artwork** inspired by the Atari 2600 objects, not pixel copies of the Atari sprites.
+2. **Profiler coverage**: the PyBoy script plays with simple scripted input and dies often, so frames from later levels (more planes, more sprites) are less covered; check the CI frame-timing table after heavier changes.
+3. **Atari colours on the Game Boy**: an Atari object can change colour on every scanline; a Game Boy sprite has 3 colours, so the `original` theme uses at most 3 colours per object (the bridge's yellow middle plank is drawn olive; the jet crash debris uses 3 of its colours). Some objects are 1–2 lines shorter to fit 8×8 tiles (helicopter, tree). The DMG shows everything in 4 greys.
 4. **Resolved in 0.9.0**: 16-bit `world_y` wrap (now rebased), single bridge explosion sprite (now Atari-style two copies), 1-player only (now 1P/2P). See `CHANGELOG.md`.
