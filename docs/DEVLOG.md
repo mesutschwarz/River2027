@@ -6,12 +6,13 @@ this log is the readable "how we got here". Every release gets an entry here
 (`make check` fails if the current version is missing).
 
 Where to find a build of any stage:
-- **GitHub releases**: every CI build of `main` (`vX.Y.Z`, `vX.Y.Z-build.N`)
-  and of every pull request (pre-release `vX.Y.Z-pr.P.build.N`), with both
-  ROMs, debug symbols, graphics previews, the web player and the changelog.
+- **GitHub releases**: one release per version (`vX.Y.Z`, builds of `main`)
+  and one pre-release per pull request (`pr-P`), always holding the newest
+  build (both ROMs, debug symbols, graphics previews, the web player, the
+  changelog) plus a build history table of every build of that line.
 - **Web player, "All versions"** at the bottom of
-  https://mesutschwarz.github.io/River2027/ - plays any archived build in the
-  browser (`?build=<tag>`).
+  https://mesutschwarz.github.io/River2027/ - every single build, playable in
+  the browser (`?build=<build id>` or `?build=<version / pr-P>`).
 
 ---
 
@@ -70,9 +71,15 @@ playable, and the whole progress must be recorded everywhere.
 - Web player: ROM always downloaded fresh (`cache: no-store` + unique URL),
   the page shows the ROM's version tag, size and SHA-256 so a stale ROM is
   visible immediately; player scripts are loaded with a unique URL too.
-- Every CI build becomes a GitHub release (pre-release for PR builds) and an
-  entry in the version archive (`builds/<tag>/`, `versions.json`), listed at
-  the bottom of the player page with "play" and download links.
+- Every CI build is published to GitHub releases and to the version archive
+  (`builds/<id>/`, `versions.json`), listed at the bottom of the player page
+  with "play" and download links.
+- First CI run of PR #3 (build 26): 0 lag frames on DMG and CGB, but one
+  release per push would flood the Releases tab. Mesut: "keep the history,
+  but no mess". So releases became one per line (`vX.Y.Z` per version,
+  `pr-P` per pull request), updated by every build, with a build history
+  table in the notes; the web archive still keeps every build, grouped by
+  line with earlier builds folded away.
 - Older versions 0.9.0, 0.10.0 and 0.11.0 are built from their commits and
   released once (`tools/history.txt`).
 - This development log; `make check` requires an entry for every version.
@@ -83,7 +90,8 @@ playable, and the whole progress must be recorded everywhere.
 
 ## Open items
 
-- Lag frames: confirm 0 on DMG and CGB in CI after v0.12.0.
+- Lag frames: 0 on DMG and CGB since PR #3 build 26 - keep watching the
+  build history column after every change.
 - Play-test on a real Game Boy / accurate emulator by Mesut (feel of the
   controls, speed, sound).
 - Check the facing of the enemy jet and the tanker against the Atari version.

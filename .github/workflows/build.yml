@@ -5,11 +5,13 @@ name: Build, test, release & publish
 #   builds (original + cute graphics theme), headless frame-timing profile
 #   (PyBoy), graphics previews and a playable web build (binjgb wasm).
 # Then tools/ci_publish.sh:
-#   - GitHub release with all ROMs and files (main: vX.Y.Z / vX.Y.Z-build.N,
-#     pull request: pre-release vX.Y.Z-pr.P.build.N), plus back-fill releases
-#     of older versions listed in tools/history.txt
+#   - ONE GitHub release per line, updated by every build (main: vX.Y.Z per
+#     version, pull request P: pre-release pr-P) with all ROMs and files and
+#     a build history table; back-fill releases of older versions listed in
+#     tools/history.txt
 #   - web player on gh-pages (main at the root, PR N under preview/pr-N/) and
-#     the version archive (builds/<tag>/ + versions.json, listed on the page)
+#     the version archive of every build (builds/<line>.build.<N>/ +
+#     versions.json, listed on the page)
 
 on:
   push:
@@ -34,6 +36,7 @@ env:
   # release / archive entry always points at a real commit of the branch
   BUILD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
   PR_NUMBER: ${{ github.event.pull_request.number }}
+  PR_TITLE: ${{ github.event.pull_request.title }}
 
 jobs:
   build:
@@ -102,14 +105,15 @@ jobs:
           mkdir -p ci-out
           python tools/gen_assets.py --check --preview-dir ci-out
 
-      - name: Release tag
+      - name: Release line and build id
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           tag="$(bash tools/ci_publish.sh --tag-only)"
           echo "RELEASE_TAG=${tag}" >> "$GITHUB_ENV"
-          echo "release tag: ${tag}"
+          echo "BUILD_ID=${tag}.build.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          echo "release line: ${tag}, build: ${tag}.build.${GITHUB_RUN_NUMBER}"
 
       - name: Assemble web player (binjgb)
         run: |
@@ -125,7 +129,7 @@ jobs:
           # ROM from ?rom=, always downloaded fresh (never from the browser cache)
           python tools/site.py patch-binjgb _site/simple.js
           if [ -n "$PR_NUMBER" ]; then site_root="../../"; else site_root="./"; fi
-          build_id="${RELEASE_TAG:-build-${GITHUB_RUN_NUMBER}}"
+          build_id="${BUILD_ID:-build-${GITHUB_RUN_NUMBER}}"
           build_info="v${GAME_VERSION} build ${GITHUB_RUN_NUMBER} (${build_id}) - ${BUILD_SHA::7} ($(date -u +'%Y-%m-%d %H:%M UTC'), GBDK ${GBDK_VERSION})"
           sed -i \
             -e "s|__BUILD_INFO__|${build_info}|" \
@@ -159,7 +163,7 @@ jobs:
         if: always()
         run: |
           {
-            echo "## River Raid GB v${GAME_VERSION} build ${GITHUB_RUN_NUMBER} (${RELEASE_TAG:-no release})"
+            echo "## River Raid GB v${GAME_VERSION} build ${GITHUB_RUN_NUMBER} (${BUILD_ID:-no release}, release ${RELEASE_TAG:-none})"
             echo
             echo '```'
             cat ci-check.log 2>/dev/null || true
@@ -187,8 +191,8 @@ jobs:
             echo "## CI result for v${GAME_VERSION} build ${GITHUB_RUN_NUMBER} (${BUILD_SHA::7}): ${JOB_STATUS}"
             echo
             if [ -n "${RELEASE_TAG:-}" ]; then
-              echo "- Pre-release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${RELEASE_TAG}"
-              echo "- Play this build: ${site}/preview/pr-${PR_NUMBER}/ (cute: \`?theme=cute\`) or ${site}/?build=${RELEASE_TAG}"
+              echo "- Pre-release of this PR (updated by every build, with build history): https://github.com/${GITHUB_REPOSITORY}/releases/tag/${RELEASE_TAG}"
+              echo "- Play this build: ${site}/preview/pr-${PR_NUMBER}/ (cute: \`?theme=cute\`) or ${site}/?build=${BUILD_ID}"
               echo "- Graphics previews: ${site}/preview/pr-${PR_NUMBER}/ci/assets-original.png, ${site}/preview/pr-${PR_NUMBER}/ci/assets-cute.png"
               echo "- All versions: ${site}/#all-versions"
               echo
