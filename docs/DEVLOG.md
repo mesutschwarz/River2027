@@ -121,6 +121,15 @@ of v0.10.0 builds (it is already playable in the web archive under
 `builds/v0.10.0/`), only the GitHub release is refused. 0.12.3 records the
 `gh` error and falls back to pushing the tag with git first.
 
+## v0.12.4 - 2026-12-04 - back-fill of v0.10.0, step 3
+
+The 0.12.3 log showed the real cause: GitHub does not let the CI token create
+a tag on commit `c767b2c` (403, missing `workflows` permission - the old
+commit carries a different workflow file). No CI change can fix that, so
+v0.10.0 is now listed in the web player's version archive without a release,
+and the back-fill fills the release once Mesut creates it by hand (one time,
+on github.com: release `v0.10.0`, target `c767b2c`).
+
 ---
 
 ## Open items
@@ -133,5 +142,5 @@ of v0.10.0 builds (it is already playable in the web archive under
 - Sound is a Game Boy approximation; a register-level port of the Atari
   `DoSound` routine is still open.
 - Profiler coverage of later levels (the scripted player dies early).
-- v0.10.0 back-fill release: release creation fails, fallback added in 0.12.3
-  (check `builds/_logs/`).
+- v0.10.0 release: Mesut creates release `v0.10.0` (target `c767b2c`) once on
+  github.com; the next `main` build adds the files (0.12.4).

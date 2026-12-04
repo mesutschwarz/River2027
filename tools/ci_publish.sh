@@ -181,7 +181,14 @@ if [ -z "$PR_NUMBER" ] && [ -f tools/history.txt ]; then
   while read -r -u 3 hv hsha _note; do
     [ -n "${hv:-}" ] || continue
     htag="v${hv}"
-    if release_exists "$htag"; then continue; fi
+    fill_existing=0
+    if release_exists "$htag"; then
+      # done when the release already has a ROM; a release created by hand (no
+      # files yet) gets the files of this back-fill
+      if gh release view "$htag" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' </dev/null \
+           | grep -q '\.gb$'; then continue; fi
+      fill_existing=1
+    fi
     echo "back-fill: $htag from $hsha"
     wt="$WORK/wt-$hv"
     if ! git worktree add --detach "$wt" "$hsha" >/dev/null 2>&1; then
@@ -221,28 +228,35 @@ if [ -z "$PR_NUMBER" ] && [ -f tools/history.txt ]; then
       echo
       python3 tools/site.py notes "$wt/CHANGELOG.md" "$hv"
     } > "$WORK/notes-$hv.md"
-    # 1st try: let GitHub create the tag at the commit (--target). If that is
-    # refused, push the tag with git and create the release on the existing tag.
+    # GitHub refuses to let the CI token create a tag on some old commits
+    # (403 "Resource not accessible by integration": the commit's workflow
+    # file differs and GITHUB_TOKEN has no `workflows` permission). Then the
+    # version is still archived in the web player, and the release is filled
+    # in as soon as a release with that tag exists (created once by hand on
+    # github.com, see CHANGELOG 0.12.4).
     rel_log="$WORK/release-$hv.log"
-    if gh_ release create "$htag" "$hr"/* --repo "$GITHUB_REPOSITORY" --target "$hsha" --title "v${hv}" \
+    hrel_url="${REPO_URL}/releases/tag/${htag}"
+    if [ "$fill_existing" = 1 ]; then
+      if gh_ release upload "$htag" "$hr"/* --repo "$GITHUB_REPOSITORY" --clobber </dev/null >"$rel_log" 2>&1 \
+         && gh_ release edit "$htag" --repo "$GITHUB_REPOSITORY" --title "v${hv}" --notes-file "$WORK/notes-$hv.md" \
+              --draft=false --latest=false </dev/null >>"$rel_log" 2>&1; then
+        bf_log "$htag assets added to the existing release"
+      else
+        mkdir -p "$LOGS"; cp "$rel_log" "$LOGS/backfill-${hv}-release.log"
+        bf_log "$htag FAILED: upload to the existing release (see backfill-${hv}-release.log)"
+        hrel_url="${REPO_URL}/commit/${hsha}"
+      fi
+    elif gh_ release create "$htag" "$hr"/* --repo "$GITHUB_REPOSITORY" --target "$hsha" --title "v${hv}" \
          --notes-file "$WORK/notes-$hv.md" --latest=false </dev/null >"$rel_log" 2>&1; then
       bf_log "$htag released from ${hsha::7}"
     else
       mkdir -p "$LOGS"; cp "$rel_log" "$LOGS/backfill-${hv}-release.log"
-      bf_log "$htag gh release create --target failed (see backfill-${hv}-release.log), retrying with a pushed tag"
-      gh release delete "$htag" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes </dev/null >/dev/null 2>&1 || true
-      if git tag -f "$htag" "$hsha" && git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "refs/tags/${htag}" </dev/null >>"$rel_log" 2>&1 \
-         && gh_ release create "$htag" "$hr"/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "v${hv}" \
-              --notes-file "$WORK/notes-$hv.md" --latest=false </dev/null >>"$rel_log" 2>&1; then
-        bf_log "$htag released from ${hsha::7} (pushed tag)"
-      else
-        cp "$rel_log" "$LOGS/backfill-${hv}-release.log"
-        echo "::warning::release $htag failed"; tail -n 20 "$rel_log"
-        bf_log "$htag FAILED: gh release create (see backfill-${hv}-release.log)"; continue
-      fi
+      echo "::warning::release $htag failed (archived in the web player only)"; tail -n 5 "$rel_log"
+      bf_log "$htag NO RELEASE: GitHub refused to create the tag (see backfill-${hv}-release.log); archived in the web player; create release ${htag} at ${hsha::7} once on github.com and the next main build adds the files"
+      hrel_url="${REPO_URL}/commit/${hsha}"
     fi
     python3 tools/site.py index-add "$NEW_INDEX" --id "$htag" --line "$htag" --version "$hv" --kind history \
-      --sha "$hsha" --date "$hdate" --release-url "${REPO_URL}/releases/tag/${htag}" \
+      --sha "$hsha" --date "$hdate" --release-url "$hrel_url" \
       --summary "$hsum" "${hroms[@]}"
     git worktree remove --force "$wt" || true
   done 3< <(grep -v '^\s*#' tools/history.txt || true)

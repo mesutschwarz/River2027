@@ -39,6 +39,27 @@ Every code change, fixed problem and new feature must get an entry
     branch, listed under "All versions" on the player page (one row per
     line, earlier builds expandable).
 
+## [0.12.4] - 2026-12-04
+
+Back-fill of v0.10.0, step 3: the real cause.
+
+### Fixed
+- `builds/_logs/backfill-0.10.0-release.log` (0.12.3): GitHub answers
+  `HTTP 403: Resource not accessible by integration` to the tag for commit
+  `c767b2c`, and a git push of the tag is refused with "refusing to allow a
+  GitHub App to create or update workflow `.github/workflows/build.yml`
+  without `workflows` permission". The CI token (`GITHUB_TOKEN`) can never
+  get that permission, so the tag cannot be created by CI. The pushed-tag
+  fallback of 0.12.3 is removed.
+- v0.10.0 is now archived in the web player anyway ("All versions", linked to
+  its commit), even without a GitHub release.
+
+### Added
+- Back-fill fills a release that was created by hand: if release `vX.Y.Z`
+  exists but has no ROM, the next `main` build uploads the files and writes
+  the notes. One manual step for v0.10.0: create release `v0.10.0` on
+  github.com with target commit `c767b2c`.
+
 ## [0.12.3] - 2026-12-04
 
 Back-fill of v0.10.0, second step.
