@@ -1,0 +1,4 @@
+HTTP 403: Resource not accessible by integration (https://api.github.com/repos/mesutschwarz/River2027/releases)
+To https://github.com/mesutschwarz/River2027.git
+ ! [remote rejected] v0.10.0 -> v0.10.0 (refusing to allow a GitHub App to create or update workflow `.github/workflows/build.yml` without `workflows` permission)
+error: failed to push some refs to 'https://github.com/mesutschwarz/River2027.git'

@@ -23,6 +23,29 @@
    "line": "v0.11.0"
   },
   {
+   "id": "v0.12.3.build.32",
+   "line": "v0.12.3",
+   "version": "0.12.3",
+   "lag": "DMG 0 / CGB 0",
+   "kind": "release",
+   "build": 32,
+   "pr": null,
+   "sha": "726ff65ac6ca8da28b25eb6b59839d36027e6890",
+   "date": "2026-12-04T14:12:31Z",
+   "release_url": "https://github.com/mesutschwarz/River2027/releases/tag/v0.12.3",
+   "summary": "Back-fill of v0.10.0, second step.",
+   "roms": [
+    {
+     "label": "original",
+     "file": "river_raid.gb"
+    },
+    {
+     "label": "cute",
+     "file": "river_raid_cute.gb"
+    }
+   ]
+  },
+  {
    "id": "v0.12.2.build.31",
    "line": "v0.12.2",
    "version": "0.12.2",

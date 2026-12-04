@@ -39,6 +39,18 @@ Every code change, fixed problem and new feature must get an entry
     branch, listed under "All versions" on the player page (one row per
     line, earlier builds expandable).
 
+## [0.12.3] - 2026-12-04
+
+Back-fill of v0.10.0, second step.
+
+### Fixed
+- The 0.12.2 back-fill log (`builds/_logs/backfill-v0.12.2.build.31.txt`)
+  showed that v0.10.0 builds fine but `gh release create --target c767b2c`
+  fails. The release step now saves the `gh` output
+  (`builds/_logs/backfill-<version>-release.log`) and, if creating the tag
+  through `--target` is refused, pushes the tag with git and creates the
+  release on that tag (`--verify-tag`).
+
 ## [0.12.2] - 2026-12-04
 
 Back-fill diagnostics: v0.10.0 is still not released after the 0.12.1 fix, so
