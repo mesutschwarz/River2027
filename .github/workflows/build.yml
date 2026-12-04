@@ -1,10 +1,15 @@
-name: Build, test & publish
+name: Build, test, release & publish
 
-# - Every push / PR: version + generated-asset check, host regression tests,
-#   GBDK-2020 ROM builds (original + cute graphics theme), headless frame-timing
-#   profile (PyBoy), graphics previews and a playable web build (binjgb wasm).
-# - main            -> published to the root of the gh-pages branch (GitHub Pages)
-# - pull request N  -> published to gh-pages/preview/pr-N/ and linked in a PR comment
+# Every push to main and every pull request:
+#   version + generated-asset check, host regression tests, GBDK-2020 ROM
+#   builds (original + cute graphics theme), headless frame-timing profile
+#   (PyBoy), graphics previews and a playable web build (binjgb wasm).
+# Then tools/ci_publish.sh:
+#   - GitHub release with all ROMs and files (main: vX.Y.Z / vX.Y.Z-build.N,
+#     pull request: pre-release vX.Y.Z-pr.P.build.N), plus back-fill releases
+#     of older versions listed in tools/history.txt
+#   - web player on gh-pages (main at the root, PR N under preview/pr-N/) and
+#     the version archive (builds/<tag>/ + versions.json, listed on the page)
 
 on:
   push:
@@ -25,6 +30,10 @@ env:
   GBDK_SHA256: "c033dac026b99c080f07c2a659eb25976f65ca114cb15d1570bbb23c99c27e35"
   BINJGB_COMMIT: "666cb0c8cd52b9a34fcea8f4b3ff00f26dcba447"
   PYBOY_VERSION: "2.9.0"
+  # PR builds use the branch head (not GitHub's temporary merge commit), so a
+  # release / archive entry always points at a real commit of the branch
+  BUILD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+  PR_NUMBER: ${{ github.event.pull_request.number }}
 
 jobs:
   build:
@@ -36,6 +45,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BUILD_SHA }}
+          fetch-depth: 0 # history: back-fill releases, release notes
 
       - name: Version and generated assets (make check)
         run: |
@@ -62,6 +74,7 @@ jobs:
 
       - name: Build ROMs (original theme + cute theme)
         run: |
+          echo "GBDK_HOME=$HOME/gbdk" >> "$GITHUB_ENV"
           make GBDK_HOME="$HOME/gbdk" 2>&1 | tee ci-build.log
           make GBDK_HOME="$HOME/gbdk" THEME=cute 2>&1 | tee -a ci-build.log
           ls -l river_raid.gb river_raid_cute.gb
@@ -89,6 +102,15 @@ jobs:
           mkdir -p ci-out
           python tools/gen_assets.py --check --preview-dir ci-out
 
+      - name: Release tag
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="$(bash tools/ci_publish.sh --tag-only)"
+          echo "RELEASE_TAG=${tag}" >> "$GITHUB_ENV"
+          echo "release tag: ${tag}"
+
       - name: Assemble web player (binjgb)
         run: |
           set -e
@@ -100,16 +122,21 @@ jobs:
             curl -fsSL -o "_site/$(basename "$f")" "$base/$f"
           done
           mv _site/LICENSE _site/BINJGB-LICENSE.txt
-          sed -i "s|^const ROM_FILENAME = .*|const ROM_FILENAME = 'river_raid.gb';|" _site/simple.js
-          grep -q "const ROM_FILENAME = 'river_raid.gb';" _site/simple.js
-          # second player page for the alternative "cute" graphics theme
-          sed "s|^const ROM_FILENAME = .*|const ROM_FILENAME = 'river_raid_cute.gb';|" _site/simple.js > _site/simple-cute.js
-          sed "s|simple\.js|simple-cute.js|" web/play.html > _site/play-cute.html
-          grep -q "simple-cute.js" _site/play-cute.html
-          build_info="v${GAME_VERSION} build ${GITHUB_RUN_NUMBER} - ${GITHUB_SHA::7} ($(date -u +'%Y-%m-%d %H:%M UTC'), GBDK ${GBDK_VERSION})"
-          sed -i "s|__BUILD_INFO__|${build_info}|" _site/index.html
-          sed -i "s|__VERSION__|${GAME_VERSION}|" _site/index.html
+          # ROM from ?rom=, always downloaded fresh (never from the browser cache)
+          python tools/site.py patch-binjgb _site/simple.js
+          if [ -n "$PR_NUMBER" ]; then site_root="../../"; else site_root="./"; fi
+          build_id="${RELEASE_TAG:-build-${GITHUB_RUN_NUMBER}}"
+          build_info="v${GAME_VERSION} build ${GITHUB_RUN_NUMBER} (${build_id}) - ${BUILD_SHA::7} ($(date -u +'%Y-%m-%d %H:%M UTC'), GBDK ${GBDK_VERSION})"
+          sed -i \
+            -e "s|__BUILD_INFO__|${build_info}|" \
+            -e "s|__VERSION__|${GAME_VERSION}|" \
+            -e "s|__SITE_ROOT__|${site_root}|" \
+            -e "s|__BUILD_ID__|${build_id}|" \
+            -e "s|__REPOSITORY__|${GITHUB_REPOSITORY}|g" \
+            _site/index.html
+          if grep -n "__[A-Z_]*__" _site/index.html; then echo "unreplaced placeholder"; exit 1; fi
           cp CHANGELOG.md _site/CHANGELOG.txt
+          cp docs/DEVLOG.md _site/DEVLOG.txt
           if [ -d ci-out ]; then cp -r ci-out _site/ci; fi
           touch _site/.nojekyll
           ls -la _site
@@ -117,72 +144,55 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: river_raid-v${{ env.GAME_VERSION }}-build${{ github.run_number }}-${{ github.sha }}
+          name: river_raid-v${{ env.GAME_VERSION }}-build${{ github.run_number }}-${{ env.BUILD_SHA }}
           path: |
             _site
             ci-*.log
+
+      - name: Release + publish (GitHub release, gh-pages, version archive)
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash tools/ci_publish.sh 2>&1 | tee ci-publish.log
 
       - name: Job summary
         if: always()
         run: |
           {
-            echo "## River Raid GB v${GAME_VERSION} build ${GITHUB_RUN_NUMBER}"
+            echo "## River Raid GB v${GAME_VERSION} build ${GITHUB_RUN_NUMBER} (${RELEASE_TAG:-no release})"
             echo
             echo '```'
             cat ci-check.log 2>/dev/null || true
             tail -n 40 ci-test.log 2>/dev/null || true
             echo '```'
             [ -f ci-out/perf.md ] && cat ci-out/perf.md
+            if [ -f ci-publish.log ]; then
+              echo
+              echo '```'
+              tail -n 30 ci-publish.log
+              echo '```'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Publish to gh-pages
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          set -e
-          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          if git ls-remote --exit-code --heads "$remote" gh-pages >/dev/null 2>&1; then
-            git clone --depth 1 --branch gh-pages "$remote" pages
-          else
-            mkdir pages
-            git -C pages init -b gh-pages
-            git -C pages remote add origin "$remote"
-          fi
-          if [ -n "$PR_NUMBER" ]; then
-            dest="pages/preview/pr-${PR_NUMBER}"
-            rm -rf "$dest"
-            mkdir -p "$dest"
-            cp -r _site/. "$dest/"
-          else
-            find pages -mindepth 1 -maxdepth 1 ! -name .git ! -name preview -exec rm -rf {} +
-            cp -r _site/. pages/
-          fi
-          touch pages/.nojekyll
-          cd pages
-          git config user.name "github-actions[bot]"
-          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          if git diff --cached --quiet; then
-            echo "Nothing to publish"
-          else
-            git commit -m "Publish v${GAME_VERSION} build ${GITHUB_RUN_NUMBER} ${GITHUB_SHA::7} (${GITHUB_REF_NAME})"
-            git push origin gh-pages
-          fi
 
       - name: Comment on PR
         if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
           JOB_STATUS: ${{ job.status }}
         run: |
           owner="${GITHUB_REPOSITORY%%/*}"
           repo="${GITHUB_REPOSITORY#*/}"
+          site="https://${owner}.github.io/${repo}"
           {
-            echo "## CI result for v${GAME_VERSION} build ${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7}): ${JOB_STATUS}"
+            echo "## CI result for v${GAME_VERSION} build ${GITHUB_RUN_NUMBER} (${BUILD_SHA::7}): ${JOB_STATUS}"
             echo
+            if [ -n "${RELEASE_TAG:-}" ]; then
+              echo "- Pre-release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${RELEASE_TAG}"
+              echo "- Play this build: ${site}/preview/pr-${PR_NUMBER}/ (cute: \`?theme=cute\`) or ${site}/?build=${RELEASE_TAG}"
+              echo "- Graphics previews: ${site}/preview/pr-${PR_NUMBER}/ci/assets-original.png, ${site}/preview/pr-${PR_NUMBER}/ci/assets-cute.png"
+              echo "- All versions: ${site}/#all-versions"
+              echo
+            fi
             echo '```'
             cat ci-check.log 2>/dev/null || echo "(no version/asset check log)"
             echo '```'
@@ -203,6 +213,15 @@ jobs:
               echo "</details>"
               echo
             fi
+            if [ -f ci-publish.log ]; then
+              echo "<details><summary>Release / publish log (tail)</summary>"
+              echo
+              echo '```'
+              tail -n 30 ci-publish.log
+              echo '```'
+              echo "</details>"
+              echo
+            fi
             if [ -f ci-out/perf.md ]; then
               cat ci-out/perf.md
             elif [ -f ci-profile.log ]; then
@@ -210,9 +229,5 @@ jobs:
               tail -n 40 ci-profile.log
               echo '```'
             fi
-            echo
-            echo "Preview (once GitHub Pages is enabled for the gh-pages branch): https://${owner}.github.io/${repo}/preview/pr-${PR_NUMBER}/"
-            echo "Graphics previews: https://${owner}.github.io/${repo}/preview/pr-${PR_NUMBER}/ci/assets-original.png and https://${owner}.github.io/${repo}/preview/pr-${PR_NUMBER}/ci/assets-cute.png"
-            echo "Cute theme player: https://${owner}.github.io/${repo}/preview/pr-${PR_NUMBER}/?theme=cute"
           } > comment.md
           gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file comment.md
