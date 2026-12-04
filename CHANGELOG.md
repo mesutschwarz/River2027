@@ -4,6 +4,87 @@ All notable changes to River Raid GB are recorded here.
 Every code change, fixed problem and new feature must get an entry
 (format based on [Keep a Changelog](https://keepachangelog.com/)).
 
+## Versioning
+
+- The version is `MAJOR.MINOR.PATCH` ([Semantic Versioning](https://semver.org/)
+  style). The single source of truth is the `VERSION` file; `src/version.h` and
+  the newest heading below must match it (`make check` / CI enforce this).
+  - **MINOR** goes up for every change set that adds or changes features,
+    graphics or behaviour (one pull request = one release section).
+  - **PATCH** goes up for bug-fix-only changes.
+  - **MAJOR** stays `0` until the game is declared feature-complete (1.0.0).
+- Every CI run also has a **build number** (GitHub Actions run number). The web
+  player shows `vX.Y.Z build N - <commit>`, the artifact is named
+  `river_raid-vX.Y.Z-buildN-<sha>`, and the ROM contains the text
+  `RIVER RAID GB vX.Y.Z`.
+- Every release section lists what changed under Fixed / Added / Changed /
+  Removed.
+
+## [0.10.0] - 2026-12-04
+
+Graphics overhaul. Before this release several sprites were drawn in a single
+colour (enemy jet, helicopters, ship, explosions, house roof: all colour 3), the
+player jet only used colour 2, and on Game Boy Color the enemies used a dark navy
+palette that almost disappeared on the blue river.
+
+### Fixed
+- **Single-colour sprites.** Every sprite now uses all three sprite colours
+  (light / mid / dark outline), so objects have shading and stay visible on both
+  the river and the banks, on DMG and on CGB.
+- **Enemies nearly invisible on CGB.** The ship, helicopter and enemy jet shared
+  one dark navy palette on the blue water. They now have their own palettes:
+  tanker (white deck, red stripe, dark hull), helicopter (light canopy, olive
+  body), enemy jet (white / light grey, navy outline).
+- **Odd-looking objects.** Redrawn: enemy jet (was an unreadable shape), tanker,
+  helicopter with two rotor frames, fuel depot (cleaner `FUEL` lettering in a
+  framed tank), house (roof, wall, window, door), explosions (yellow core, orange,
+  red), player jet crash debris, missile (light tip).
+- **House and tree were one orange blob on CGB.** The tree was coloured with the
+  house palette. House and tree are now separate 8 px columns with their own CGB
+  palettes (house palette 3, new tree palette 7); mirrored houses swap them.
+- **Road centre line and bridge gaps were river-blue on CGB** (they used colour 0,
+  the water colour). Road rows now use a dedicated road palette: grey asphalt,
+  yellow centre dashes and bridge railings, dark edges. A shot bridge still turns
+  into water because colour 0 of the road palette is the river blue.
+- **HUD text hard to read on the original Game Boy** (white digits on light grey).
+  Score, lives, logo, `!` and `P` are now drawn in colour 3: black on DMG, and
+  still yellow on CGB through a separate HUD text palette (window rows 0 and 3);
+  the fuel gauge rows keep their palette (black frame, yellow needle).
+
+### Added
+- **Editable artwork** in `art/` (`sprites.txt`, `background.txt`, `hud.txt`):
+  ASCII pictures with a 4-character colour legend; multi-tile objects (jet,
+  ship, fuel, house) are drawn as one picture.
+- **`tools/gen_assets.py`**: generates `src/assets/bg_tiles.c`,
+  `sprite_tiles.c` and `hud_tiles.c` from `art/`, checks them (`--check`) and
+  renders a DMG + CGB preview screen (`--preview`). The 28 river/island tiles are
+  still generated from their bank patterns (bit-identical shapes to 0.9.0) and
+  get a grass-tuft texture (`BANK_TEXTURE`, colour 1).
+- **Bank texture**: small grass tufts on banks, islands and the grass strip above
+  the road (colour 1 of the section palette).
+- **Bridge railings** at the top and bottom of the bridge deck, so the bridge
+  stands out from the road.
+- **CGB palettes**: road (BG 2), HUD text (BG 4), helicopter (OBJ 5), enemy jet
+  (OBJ 6), tree (OBJ 7); the bridge-hit flash now also flashes the road.
+- **Versioning**: `VERSION`, `src/version.h`, version tag string in the ROM,
+  `tools/check_version.py`, `make check` / `make assets` targets.
+- **CI**: version + generated-asset check step, graphics preview
+  (`ci/assets.png` on the web page), version and build number in the web page,
+  artifact name and PR comment, `CHANGELOG.txt` published next to the player,
+  check that the ROM contains its version tag.
+
+### Changed
+- CGB BG palette order: 0 bright section, 1 dark section, 2 road, 3 HUD gauge,
+  4 HUD text (was: 0, 1, 2 = HUD).
+- `block_palette()` in `main.c` takes the tile row: road rows `tr` 0..2 use the
+  road palette, the top row (grass strip / water above the bridge) keeps the
+  section palette.
+- `src/assets/*.c` are now generated files; edit `art/*.txt` instead.
+- Tile indices, sizes and the `river_map.c` mapping are unchanged, so game logic,
+  collisions and the host tests are not affected.
+- `README.md`: new "Graphics & Palettes" and "Versioning" sections, updated
+  colour table, customization guide and directory tree.
+
 ## [0.9.0] - 2026-12-03
 
 Baseline before this release: commit `13bd0c0` ("History", 2026-11-28), i.e. the
