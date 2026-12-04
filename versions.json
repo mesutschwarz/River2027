@@ -1,6 +1,48 @@
 {
  "builds": [
   {
+   "id": "v0.11.0",
+   "version": "0.11.0",
+   "kind": "history",
+   "build": null,
+   "pr": null,
+   "sha": "ae277dc5fe85475c2b5bd52c1ab7d14bcb572d58",
+   "date": "2026-12-04T15:46:47+03:00",
+   "release_url": "https://github.com/mesutschwarz/River2027/releases/tag/v0.11.0",
+   "summary": "Graphics themes. Review of 0.10.0: the goal was to keep the Atari 2600 look and solve the single-colour (\"mono\") sprites, not to replace the artwork. The original Atari River Raid draws every object with one colour **per scanline** (e.g. helicopter: tan rotor, dark green body, navy stripe); the Game Boy port had copied the Atari shapes but drew them in a single colour, some of them wrong (enemy jet upside down, missing rows). 0.11.0 brings back the Atari artwork with its per-line colours as the default **original** theme and keeps the 0.10.0 artwork as the selectable **cute** theme.",
+   "roms": [
+    {
+     "label": "original",
+     "file": "river_raid.gb"
+    },
+    {
+     "label": "cute",
+     "file": "river_raid_cute.gb"
+    }
+   ]
+  },
+  {
+   "id": "v0.12.0",
+   "version": "0.12.0",
+   "kind": "release",
+   "build": 27,
+   "pr": null,
+   "sha": "8176b7680ee78266010b120a83fdc9953ea9877a",
+   "date": "2026-12-04T13:21:05Z",
+   "release_url": "https://github.com/mesutschwarz/River2027/releases/tag/v0.12.0",
+   "summary": "Build tracking and repository quality: every build is kept, released and playable, and the web player never uses a cached ROM.",
+   "roms": [
+    {
+     "label": "original",
+     "file": "river_raid.gb"
+    },
+    {
+     "label": "cute",
+     "file": "river_raid_cute.gb"
+    }
+   ]
+  },
+  {
    "id": "v0.12.0-pr.3.build.26",
    "version": "0.12.0",
    "kind": "pr",
@@ -18,6 +60,23 @@
     {
      "label": "cute",
      "file": "river_raid_cute.gb"
+    }
+   ]
+  },
+  {
+   "id": "v0.9.0",
+   "version": "0.9.0",
+   "kind": "history",
+   "build": null,
+   "pr": null,
+   "sha": "fe376961ae9c3faaf92a22fa84e950f6e3520930",
+   "date": "2026-12-03T22:23:02+03:00",
+   "release_url": "https://github.com/mesutschwarz/River2027/releases/tag/v0.9.0",
+   "summary": "Baseline before this release: commit `13bd0c0` (\"History\", 2026-11-28), i.e. the Stage 8 project described in `Technical.md`.",
+   "roms": [
+    {
+     "label": "default",
+     "file": "river_raid.gb"
     }
    ]
   }

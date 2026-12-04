@@ -10,7 +10,7 @@
 "use strict";
 
 // User configurable.
-const ROM_FILENAME = 'river_raid.gb';
+const ROM_FILENAME = new URLSearchParams(window.location.search).get('rom') || 'river_raid.gb';
 const ENABLE_FAST_FORWARD = true;
 const ENABLE_REWIND = true;
 const ENABLE_PAUSE = false;
@@ -125,7 +125,7 @@ const vm = new VM();
 
 // Load a ROM.
 (async function go() {
-  let response = await fetch(ROM_FILENAME);
+  let response = await fetch(ROM_FILENAME + (ROM_FILENAME.indexOf('?') < 0 ? '?' : '&') + 'nocache=' + Date.now(), {cache: 'no-store'});
   let romBuffer = await response.arrayBuffer();
   const extRam = new Uint8Array(JSON.parse(localStorage.getItem('extram')));
   Emulator.start(await binjgbPromise, romBuffer, extRam);

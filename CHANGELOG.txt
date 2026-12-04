@@ -21,6 +21,69 @@ Every code change, fixed problem and new feature must get an entry
   Removed.
 - A pull request may contain more than one release when the direction changes
   after review (PR #2: 0.10.0, then 0.11.0); each keeps its own section.
+- Every version also gets an entry in `docs/DEVLOG.md` (the readable story of
+  the project); `make check` enforces it.
+- Every CI build is published (see `tools/ci_publish.sh`):
+  - GitHub release with both ROMs, debug symbols, graphics previews, the web
+    player, `CHANGELOG.md` and `DEVLOG.md`. Tags: `vX.Y.Z` (first build of a
+    version on `main`), `vX.Y.Z-build.N` (later builds of that version on
+    `main`), `vX.Y.Z-pr.P.build.N` (pull request builds, marked pre-release).
+  - Version archive of the web player: `builds/<tag>/` and `versions.json` on
+    the `gh-pages` branch, listed under "All versions" on the player page.
+
+## [0.12.0] - 2026-12-04
+
+Build tracking and repository quality: every build is kept, released and
+playable, and the web player never uses a cached ROM.
+
+### Added
+- **GitHub releases for every CI build** (`tools/ci_publish.sh`): `main`
+  builds are releases (`vX.Y.Z`, then `vX.Y.Z-build.N`), pull request builds
+  are pre-releases (`vX.Y.Z-pr.P.build.N`). Assets: `river_raid-<tag>.gb`
+  (original theme), `river_raid_cute-<tag>.gb` (cute theme),
+  `river_raid-<tag>-debug-symbols.zip` (`.map` / `.noi`),
+  `river_raid-<tag>-web-player.zip`, `assets-original.png`, `assets-cute.png`,
+  `CHANGELOG.md`, `DEVLOG.md`. Release notes: build / commit info, play links,
+  the CI frame-timing table, this version's CHANGELOG section and GitHub's
+  generated list of changes.
+- **Back-fill releases** for versions that were never released:
+  `tools/history.txt` lists 0.9.0 (`fe37696`), 0.10.0 (`c767b2c`) and 0.11.0
+  (`ae277dc`); CI on `main` builds each missing one from its commit and
+  releases it once.
+- **Version archive in the web player**: every build is stored on `gh-pages`
+  under `builds/<tag>/` and listed in `versions.json`. The bottom of the
+  player page shows "All versions" (tag, release / PR / history, date, commit,
+  summary) with a play button per ROM (`index.html?build=<tag>&theme=...`),
+  download links, changelog and release links.
+- **ROM check on the player page**: the page downloads the ROM itself and
+  shows its version tag (`RIVER RAID GB vX.Y.Z <theme>`), size and SHA-256.
+- `docs/DEVLOG.md`: development log from the first stages to now, with open
+  items; published as `DEVLOG.txt` next to the player and in every release.
+- `tools/site.py`: binjgb patch, CHANGELOG section extraction, version index.
+- PR comment and job summary link the release / pre-release of the build.
+
+### Changed
+- **The ROM is never taken from the browser cache.** binjgb's `simple.js` is
+  patched by CI (`tools/site.py patch-binjgb`, fails the build if binjgb's
+  code changes): the ROM URL comes from `play.html?rom=...` and is fetched with
+  `cache: 'no-store'` and a unique `nocache=<time>` query, on every page load.
+  `play.html` loads `binjgb.js` / `simple.js` with a unique query, the player
+  iframe gets a unique URL, both pages send no-cache meta tags, and
+  `versions.json` is fetched with `no-store` as well.
+- One player page for both themes and all archived builds (`play.html?rom=`);
+  `play-cute.html` / `simple-cute.js` are gone.
+- CI checks out the PR branch head instead of GitHub's temporary merge commit
+  and fetches the full history (needed for releases and back-fill).
+- `tools/check_version.py` / `make check` also require a `docs/DEVLOG.md`
+  entry for the current version.
+
+### Fixed
+- **Last lag frame of v0.11.0** (CGB, one frame at 156 / 154 scanlines when a
+  BG row was written in VBlank and the next row was built in the same
+  iteration): `main.c` now starts no heavy job (row build, HUD preparation) in
+  an iteration whose VBlank already wrote a BG row. A 4-row block now streams
+  in about 8 frames; it spawns 24 px (12 frames at top speed) above the
+  screen, so rows are still written before they become visible.
 
 ## [0.11.0] - 2026-12-04
 
