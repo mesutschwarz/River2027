@@ -4,19 +4,22 @@ A faithful Game Boy (`DMG`, Game Boy Color enhanced) port of Carol Shaw’s **Ri
 
 The primary goal of this project is **1:1 behavioral parity** with the original Atari 2600 level-generation algorithm, PRNG, section checkpointing, object spawning, physics, and gameplay rules—mapped cleanly onto Game Boy 8×8 background tiles, `SCY` ring-buffer scrolling, OAM sprites, and a hardware Window HUD.
 
-**Current version:** see [`VERSION`](VERSION) and [`CHANGELOG.md`](CHANGELOG.md) (every change, fix and feature is recorded there).
+**Current version:** see [`VERSION`](VERSION), [`CHANGELOG.md`](CHANGELOG.md) (every change, fix and feature) and [`docs/DEVLOG.md`](docs/DEVLOG.md) (the development story and open items).
 
-**Play in the browser** (binjgb WebAssembly emulator, built by CI):
+**Play in the browser** (binjgb WebAssembly emulator, built by CI; the ROM is always downloaded fresh, never from the browser cache):
 - Latest `main`: https://mesutschwarz.github.io/River2027/ (alternative graphics: `?theme=cute`)
+- Any earlier build: "All versions" at the bottom of that page, or `https://mesutschwarz.github.io/River2027/?build=<tag>`
 - Pull request previews: `https://mesutschwarz.github.io/River2027/preview/pr-<N>/`
 - Graphics previews of a build: `.../ci/assets-original.png`, `.../ci/assets-cute.png` (linked on the page)
+
+**Download ROMs:** [GitHub releases](https://github.com/mesutschwarz/River2027/releases) - every CI build, with both graphics themes.
 
 ---
 
 ## Table of Contents
 
 - [1. Project Overview & Controls](#1-project-overview--controls)
-- [2. Building & Running](#2-building--running) (incl. [Graphics Themes](#graphics-themes), [Host Tests](#host-tests), [Versioning](#versioning), [CI & Web Player](#continuous-integration--web-player), [Profiler](#frame-timing-profiler))
+- [2. Building & Running](#2-building--running) (incl. [Graphics Themes](#graphics-themes), [Host Tests](#host-tests), [Versioning](#versioning), [Releases & Version Archive](#releases--version-archive), [CI & Web Player](#continuous-integration--web-player), [Profiler](#frame-timing-profiler))
 - [3. How the Atari 2600 Version Works & How We Ported It](#3-how-the-atari-2600-version-works--how-we-ported-it)
 - [4. Game Boy Hardware Mapping & Performance Architecture](#4-game-boy-hardware-mapping--performance-architecture)
 - [5. Codebase Reference](#5-codebase-reference)
@@ -38,6 +41,7 @@ The primary goal of this project is **1:1 behavioral parity** with the original 
 - **Locked 60 FPS**: lag frames are measured in CI (see [Frame-Timing Profiler](#frame-timing-profiler)).
 - **Atari-Style Window HUD**: Centered 6-digit score, boxed `E | 1/2 | F` fuel gauge with a 32-step sliding needle, lives counter, player indicator, and copyright footer.
 - **Editable Text Artwork**: All graphics and colours are text files in `art/`, converted to C by `tools/gen_assets.py`; no pixel data is hardcoded inside game logic.
+- **Every build kept**: each CI build is a GitHub release (pull requests: pre-release) and stays playable in the web player's version list.
 
 ### Controls
 
@@ -112,20 +116,37 @@ Plus a strict C89 syntax check of `main.c`, `sound.c` and the generated assets o
 - Version format `MAJOR.MINOR.PATCH`; the single source of truth is the [`VERSION`](VERSION) file.
 - `src/version.h` and the newest `## [x.y.z]` heading in `CHANGELOG.md` must match it — `make check` (`tools/check_version.py`) and CI fail otherwise.
 - Every change set gets a new release section in `CHANGELOG.md` and bumps **MINOR** (features, graphics, behaviour) or **PATCH** (bug fixes only). The rules are at the top of `CHANGELOG.md`.
-- Each CI run adds a **build number**: the web page shows `vX.Y.Z build N - <commit>`, artifacts are named `river_raid-vX.Y.Z-buildN-<sha>`, and the ROM contains the text `RIVER RAID GB vX.Y.Z <theme>`.
+- Each CI run adds a **build number**: the web page shows `vX.Y.Z build N (<tag>) - <commit>`, artifacts are named `river_raid-vX.Y.Z-buildN-<sha>`, and the ROM contains the text `RIVER RAID GB vX.Y.Z <theme>`.
+- Every version also needs an entry in [`docs/DEVLOG.md`](docs/DEVLOG.md) (checked by `make check`).
+
+### Releases & Version Archive
+
+Every CI build is published by `tools/ci_publish.sh`:
+
+| Build | GitHub release tag | Type |
+|---|---|---|
+| first build of a version on `main` | `vX.Y.Z` | release (latest) |
+| later builds of that version on `main` | `vX.Y.Z-build.N` | release (latest) |
+| pull request `P` | `vX.Y.Z-pr.P.build.N` | pre-release |
+| older versions from `tools/history.txt` | `vX.Y.Z` | release (back-fill, built once from its commit) |
+
+Release assets: `river_raid-<tag>.gb` (original theme), `river_raid_cute-<tag>.gb` (cute theme), `river_raid-<tag>-debug-symbols.zip`, `river_raid-<tag>-web-player.zip`, graphics previews, `CHANGELOG.md`, `DEVLOG.md`. The release notes contain the build and commit, play links, the CI frame-timing table and the version's CHANGELOG section.
+
+The same builds are archived on the `gh-pages` branch (`builds/<tag>/` + `versions.json`) and listed under **All versions** at the bottom of the web player, where each ROM can be played (`index.html?build=<tag>&theme=original|cute`) or downloaded. The player page also downloads the ROM itself and shows its version tag, size and SHA-256, so the build you are playing is always visible.
 
 ### Continuous Integration & Web Player
 
 `.github/workflows/build.yml` runs on every push to `main` and every pull request:
 
-1. `make check` (version consistency, generated assets up to date).
+1. `make check` (version consistency, generated assets up to date, DEVLOG entry).
 2. `make test` (fails the build on any test failure).
 3. Downloads GBDK-2020 4.6.0 (SHA-256 verified, cached), builds `river_raid.gb` and `river_raid_cute.gb` and checks their version/theme tags.
 4. Profiles `river_raid.gb` with PyBoy (DMG + CGB) and reports lag frames and per-frame costs.
 5. Renders the graphics previews (`ci/assets-original.png`, `ci/assets-cute.png`).
-6. Builds the web player: `web/` + the [binjgb](https://github.com/binji/binjgb) WebAssembly emulator (pinned commit) + both ROMs + `CHANGELOG.txt` (`index.html?theme=cute` plays the cute ROM).
-7. Uploads everything as an artifact, writes a job summary and comments on the PR.
-8. Publishes to the `gh-pages` branch: `main` at the root, pull requests under `preview/pr-<N>/`.
+6. Builds the web player: `web/` + the [binjgb](https://github.com/binji/binjgb) WebAssembly emulator (pinned commit, `simple.js` patched by `tools/site.py` to load `play.html?rom=...` without the browser cache) + both ROMs + `CHANGELOG.txt` + `DEVLOG.txt`.
+7. Uploads everything as an artifact.
+8. `tools/ci_publish.sh`: GitHub release (see [Releases & Version Archive](#releases--version-archive)), back-fill of older versions, and publishing to the `gh-pages` branch: `main` at the root, pull requests under `preview/pr-<N>/`, every build under `builds/<tag>/` + `versions.json`.
+9. Writes a job summary and comments on the PR (with the pre-release link).
 
 **One-time setup:** *Settings → Pages → Build and deployment → Deploy from a branch → `gh-pages` / `(root)`*. (GitHub Pages for private repositories requires a paid plan.)
 
@@ -274,11 +295,11 @@ Game Boy VBlank is only **10 scanlines (~1.09 ms / ~1,140 M-cycles)** and a whol
 1. **Compute before `vsync()`**: Joypad polling, `game_step_frame()`, `river_build_tile_row()`, HUD buffer formatting, and `render_sprites()` (writing `shadow_OAM`) all execute during active scanlines, *before* `vsync()`.
 2. **Synchronized OAM DMA**: Because `shadow_OAM` is updated before `vsync()`, GBDK’s VBlank ISR triggers OAM DMA at the start of VBlank in lockstep with `SCY_REG`. Sprites are written directly into `shadow_OAM` (`PUT_SPR`) instead of three GBDK calls per sprite.
 3. **One VRAM job per VBlank**: either one BG row (20 bytes, plus 20 CGB attribute bytes when the palette changes) and/or the bridge clear, **or** the HUD update — never both. HUD updates wait (`hud_pending`) for a VBlank without a row stream.
-4. **One heavy CPU job per frame**: new-block bookkeeping, otherwise building the next BG row, otherwise HUD tile preparation. A new 32-px block spawns 24 px above the viewport, so its 4 rows are streamed well before they become visible. Full-screen spawns use `DISPLAY_OFF` / `DISPLAY_ON`.
+4. **One heavy CPU job per frame**: new-block bookkeeping, otherwise building the next BG row, otherwise HUD tile preparation - and none in an iteration whose VBlank already wrote a BG row. A new 32-px block spawns 24 px above the viewport, so its 4 rows are streamed well before they become visible. Full-screen spawns use `DISPLAY_OFF` / `DISPLAY_ON`.
 5. **Cheap hot paths**: `river_build_tile_row()` only computes the 1–3 edge columns per side; collisions only check blocks the jet or missile overlap; sprite attributes are constants; no 32-bit math or division (score is a 6-byte decimal array, `world_y` is rebased instead of widened).
 6. **LCD STAT Sprite Clipping (`LYC = 112`)**: `lcd_hud_isr()` runs `HIDE_SPRITES` at scanline 112 so river sprites slide cleanly behind the Window HUD, and `vbl_restore_isr()` runs `SHOW_SPRITES` inside the VBlank interrupt. ISRs are installed inside `CRITICAL { }`.
 
-The CI frame-timing table (PR comment / job summary) shows the current lag frames and per-frame costs.
+The CI frame-timing table (PR comment / job summary / release notes) shows the current lag frames and per-frame costs.
 
 ### 4.4 Window HUD & Composited Fuel Needle
 
@@ -326,9 +347,10 @@ The Atari 2600 draws each object in one colour **per scanline**. The `original` 
 River2027/
 ├── VERSION                     # game version (single source of truth)
 ├── CHANGELOG.md                # versioning rules + every change per release
+├── docs/DEVLOG.md              # development log: stages, decisions, measurements, open items
 ├── Makefile                    # make [THEME=...] / test / assets / check / clean
 ├── Technical.md                # Development history and design notes (Stages 1-8)
-├── .github/workflows/build.yml # CI: checks, tests, GBDK builds, profile, previews, gh-pages
+├── .github/workflows/build.yml # CI: checks, tests, GBDK builds, profile, previews, releases, gh-pages
 ├── art/                        # EDIT GRAPHICS HERE (text pictures + colours)
 │   ├── hud.txt                 # digits, fuel gauge, logo, ! and P (all themes)
 │   ├── original/               # default theme: Atari 2600 look
@@ -356,9 +378,12 @@ River2027/
 │   └── reference/              # Frozen Stage 8 generator and tile-row builder
 ├── tools/
 │   ├── gen_assets.py           # art/ -> src/assets/, --check, --preview-dir, --theme
-│   ├── check_version.py        # VERSION / version.h / CHANGELOG consistency
-│   └── profile_rom.py          # PyBoy frame-timing profiler
-└── web/                        # Web player pages (binjgb is added by CI)
+│   ├── check_version.py        # VERSION / version.h / CHANGELOG / DEVLOG consistency
+│   ├── profile_rom.py          # PyBoy frame-timing profiler
+│   ├── ci_publish.sh           # CI: GitHub releases, back-fill, gh-pages + version archive
+│   ├── site.py                 # CI: binjgb no-cache patch, release notes, versions.json
+│   └── history.txt             # older versions to release from their commits
+└── web/                        # Web player: index.html (player + all versions), play.html (binjgb is added by CI)
 ```
 
 ---
@@ -426,7 +451,7 @@ Maintains `GameState` (`slots[6]`, player/missile state, fuel, `score_digits[6]`
 - **`render_sprites()`**: Writes Jet, Missile, visible block entities and the two-copy bridge explosion straight into `shadow_OAM` (`PUT_SPR`) using `+8/+16` hardware OAM offsets, `S_FLIPX` mirroring, left/right tile swapping for 16-px mirrored sprites (`Ship`, `House`) and per-object CGB sprite palettes (house tiles: `HOUSE_PAL_*` from `theme.h`). Clears only `[spr .. prev_spr_count - 1]`.
 - **`lcd_hud_isr()` / `vbl_restore_isr()`**: `LYC = 112` hides sprites under the Window HUD; VBlank restores `SHOW_SPRITES`.
 - **`perf_*` globals**: frame/lag counters and per-iteration cost used by `tools/profile_rom.py`.
-- **`game_version_tag[]`**: `"RIVER RAID GB vX.Y.Z <theme>"` stored in ROM.
+- **`game_version_tag[]`**: `"RIVER RAID GB vX.Y.Z <theme>"` stored in ROM (shown by the web player's ROM check).
 
 ---
 
@@ -462,7 +487,7 @@ The Atari `DoSound` routine was not fully analysed; these are Game Boy-native ap
 2. Run `make assets` (or `python3 tools/gen_assets.py`) to regenerate `src/assets/`.
 3. Optional: `python3 tools/gen_assets.py --preview-dir out` to check the result in DMG and CGB colours.
 4. Build that theme (`make` or `make THEME=cute`).
-5. Add a `CHANGELOG.md` entry, bump `VERSION` / `src/version.h` if this starts a new release, then `make check`.
+5. Add a `CHANGELOG.md` entry and a `docs/DEVLOG.md` entry, bump `VERSION` / `src/version.h` if this starts a new release, then `make check`.
 
 New theme: copy `art/original/` to `art/<name>/`, add `<name>` to `THEMES` in the `Makefile`, run `make assets`, build with `make THEME=<name>`.
 
@@ -509,4 +534,5 @@ All three are implemented (see [5.7](#57-soundh--c--sound-effects), [4.5](#45-gr
 1. **Sound is an approximation** of the Atari effects, not a register-level port of `DoSound`.
 2. **Profiler coverage**: the PyBoy script plays with simple scripted input and dies often, so frames from later levels (more planes, more sprites) are less covered; check the CI frame-timing table after heavier changes.
 3. **Atari colours on the Game Boy**: an Atari object can change colour on every scanline; a Game Boy sprite has 3 colours, so the `original` theme uses at most 3 colours per object (the bridge's yellow middle plank is drawn olive; the jet crash debris uses 3 of its colours). Some objects are 1–2 lines shorter to fit 8×8 tiles (helicopter, tree). The DMG shows everything in 4 greys.
-4. **Resolved in 0.9.0**: 16-bit `world_y` wrap (now rebased), single bridge explosion sprite (now Atari-style two copies), 1-player only (now 1P/2P). See `CHANGELOG.md`.
+4. **Browser caching**: GitHub Pages cannot send custom HTTP headers. The ROM, `versions.json` and the player scripts are always fetched with unique URLs / `no-store`; the `index.html` page itself may be served from cache for a few minutes after a deploy, but the ROM check on the page always shows the ROM that is really playing.
+5. **Resolved in 0.9.0**: 16-bit `world_y` wrap (now rebased), single bridge explosion sprite (now Atari-style two copies), 1-player only (now 1P/2P). See `CHANGELOG.md` and `docs/DEVLOG.md`.
