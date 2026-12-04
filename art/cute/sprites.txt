@@ -1,0 +1,197 @@
+# River Raid GB - "cute" theme sprites (alternative Game Boy artwork, v0.10.0)
+# Source of src/assets/cute/sprite_tiles.c - build with: make THEME=cute
+# Edit the pictures below, then run:  python3 tools/gen_assets.py
+#
+# Legend (sprite colour index):
+#   .  0  transparent
+#   -  1  light   (DMG light grey  / CGB palette colour 1)
+#   o  2  mid     (DMG dark grey   / CGB palette colour 2)
+#   #  3  dark    (DMG black       / CGB palette colour 3)
+#
+# "== NAME NAME ..." starts a picture. A picture may be wider/taller than 8x8;
+# it is cut into 8x8 tiles in reading order (left->right, top->bottom) and the
+# tiles get the listed names. Tile numbers come from src/assets/sprite_tiles.h.
+# Objects face RIGHT (moving right); the game mirrors them with S_FLIPX.
+# The CGB palette of every object is listed in art/cute/palettes.txt.
+
+# Player jet, flying up (palette 0: light canopy, yellow body, dark outline).
+# Symmetric around column 4; collision box is columns 1..7.
+== SPR_JET_STRAIGHT_T SPR_JET_STRAIGHT_B
+....#...
+....o...
+...#o#..
+...o-o..
+..#o-o#.
+.#ooooo#
+.ooooooo
+.o#ooo#o
+...#o#..
+....o...
+...#o#..
+..#ooo#.
+..#.o.#.
+........
+........
+........
+
+# Player jet banking (drawn for moving right, mirrored when moving left)
+== SPR_JET_MOVE_T SPR_JET_MOVE_B
+....#...
+....o...
+...#o#..
+...o-o..
+..#o-o#.
+.#oooo#.
+.ooooo#.
+.o#oo#..
+...#o#..
+....o...
+...#o#..
+..#oo#..
+..#.o...
+........
+........
+........
+
+# Player jet crash debris
+== SPR_JET_EXPLODE_T SPR_JET_EXPLODE_B
+........
+..-...#.
+.#.o..-.
+...-o.#.
+o.#--o..
+..o--o#.
+.#.oo..-
+-..#..o.
+..o.#...
+.#..-.#.
+...o..o.
+..#..o..
+.-....#.
+........
+........
+........
+
+# Missile: 2 px wide (columns 0..1), light tip
+== SPR_MISSILE
+--......
+oo......
+oo......
+oo......
+oo......
+oo......
+##......
+........
+
+# Enemy jet (palette 6: white cockpit, light grey body, navy outline)
+== SPR_PLANE
+...##...
+...#o#..
+#...#o#.
+##ooo-o#
+##ooooo#
+#...#o#.
+...#o#..
+...##...
+
+# Helicopter, two rotor frames (palette 5: light canopy, olive body, black)
+== SPR_HELI0
+########
+....#...
+...#o--.
+#..ooo--
+#oooooo#
+#..ooo#.
+...#..#.
+..######
+
+== SPR_HELI1
+..####..
+....#...
+...#o--.
+#..ooo--
+#oooooo#
+#..ooo#.
+...#..#.
+..######
+
+# Tanker ship, 16x8 (palette 1: light deck, red stripe, dark hull)
+== SPR_SHIP_L SPR_SHIP_R
+...##...........
+..#oo#..........
+.######....#....
+.#-#-##....#....
+##############..
+#-------------#.
+#oooooooooooo#..
+.############...
+
+# Fuel depot, 8x24 (palette 2: white tank, red letters, dark red frame)
+== SPR_FUEL_T SPR_FUEL_M SPR_FUEL_B
+########
+#------#
+#-oooo-#
+#-o----#
+#-ooo--#
+#-o----#
+#------#
+#-o--o-#
+#-o--o-#
+#-o--o-#
+#-oooo-#
+#------#
+#-oooo-#
+#-o----#
+#-ooo--#
+#-oooo-#
+#------#
+#-o----#
+#-o----#
+#-o----#
+#-oooo-#
+#------#
+########
+........
+
+# House (left column, palette 3: cream wall, red roof, dark brown)
+# and tree (right column, palette 7: light green, green, brown trunk).
+# The two columns use different CGB palettes, so keep the house inside the
+# left 8 pixels and the tree inside the right 8 pixels.
+== SPR_HOUSE_TL SPR_HOUSE_TR SPR_HOUSE_BL SPR_HOUSE_BR
+..........###...
+...##....#-oo#..
+..#oo#..#-oo-o#.
+.#oooo#.#oooooo#
+#oooooo##o-ooo-#
+########.#ooo-o#
+.#----#..#oooo#.
+.#-##-#...#oo#..
+.#-##-#....##...
+.#----#....##...
+.#----#....##...
+.#-#--#....##...
+.#-#--#....##...
+.#-#--#...####..
+.######.........
+................
+
+# Explosions (palette 4: yellow, orange, red)
+== SPR_EXPLOSION1
+........
+...#....
+..#o#.#.
+.#o-o#..
+..#oo#..
+.#.#..#.
+....#...
+........
+
+== SPR_EXPLOSION2
+#..#..#.
+.#.o.#..
+..o-o..#
+#o---o#.
+.o-o-o..
+..o.o.#.
+.#..#..#
+#.....#.

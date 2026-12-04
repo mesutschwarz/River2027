@@ -1,0 +1,102 @@
+# River Raid GB - "original" theme background (Atari 2600 look)
+# Source of src/assets/original/bg_tiles.c - run: python3 tools/gen_assets.py
+#
+# Legend (BG colour index; meaning depends on the CGB palette of the tile row,
+# RGB values in art/original/palettes.txt):
+#   char idx  section palette   road palette     bridge palette    DMG
+#   .    0    river blue        yellow line      river blue        white
+#   -    1    (bank green)      light grey road  olive             light grey
+#   o    2    bank green        (light grey)     dark olive        dark grey
+#   #    3    dark grey edge    dark grey edge   brown             black
+#
+# Which palette a tile uses (src/main.c, block_palette / write_bkg_row):
+#   river/island tiles and the top tile row of the road block -> section palette
+#   road block tile rows tr 2..0: columns 0..7, 12..19 -> road palette,
+#                                 columns 8..11 (bridge) -> bridge palette
+#
+# River/island tiles 0..27 are generated from their bank patterns; bank pixels
+# get colour 2, and every '-' of BANK_TEXTURE becomes colour 1. The Atari banks
+# are flat, so the texture is empty.
+== BANK_TEXTURE
+........
+........
+........
+........
+........
+........
+........
+........
+
+# Road block (Atari RoadColorTab): 6 lines of bank, dark grey edge, grey
+# asphalt, yellow centre line. 32 lines = tile rows tr 3 (top) .. tr 0 (bottom).
+== ROAD_ROW_3 ROAD_ROW_2 ROAD_ROW_1 ROAD_ROW_0
+oooooooo
+oooooooo
+oooooooo
+oooooooo
+oooooooo
+oooooooo
+########
+########
+########
+########
+--------
+--------
+--------
+--------
+--------
+--------
+--------
+--------
+........
+........
+--------
+--------
+--------
+--------
+--------
+--------
+--------
+--------
+########
+########
+########
+########
+
+# Bridge, BG columns 8..11 (32 px = the river gap at the road), Atari bridge
+# sprite: brown posts and rails, olive / dark olive planks, water above and
+# below. The two middle columns share one tile per row (BRIDGE_ROW_n).
+# Shooting the bridge replaces these 16 tiles with water (tile 0).
+== BRIDGE_L_ROW_3 BRIDGE_ROW_3 BRIDGE_ROW_3 BRIDGE_R_ROW_3 BRIDGE_L_ROW_2 BRIDGE_ROW_2 BRIDGE_ROW_2 BRIDGE_R_ROW_2 BRIDGE_L_ROW_1 BRIDGE_ROW_1 BRIDGE_ROW_1 BRIDGE_R_ROW_1 BRIDGE_L_ROW_0 BRIDGE_ROW_0 BRIDGE_ROW_0 BRIDGE_R_ROW_0
+................................
+................................
+................................
+................................
+................................
+................................
+................................
+................................
+....####................####....
+################################
+--------------------------------
+--------------------------------
+oooooooooooooooooooooooooooooooo
+oooooooooooooooooooooooooooooooo
+--------------------------------
+--------------------------------
+oooooooooooooooooooooooooooooooo
+oooooooooooooooooooooooooooooooo
+--------------------------------
+--------------------------------
+oooooooooooooooooooooooooooooooo
+oooooooooooooooooooooooooooooooo
+--------------------------------
+--------------------------------
+oooooooooooooooooooooooooooooooo
+oooooooooooooooooooooooooooooooo
+--------------------------------
+--------------------------------
+################################
+....####................####....
+................................
+................................

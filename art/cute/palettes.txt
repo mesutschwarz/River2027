@@ -1,0 +1,31 @@
+# River Raid GB - "cute" theme Game Boy Color palettes (alternative artwork, v0.10.0)
+# Generated into src/assets/cute/theme.h by tools/gen_assets.py.
+#
+# Each line: NAME  colour0 colour1 colour2 colour3   (#rrggbb, CGB keeps 5 bits)
+
+# --- background palettes (index = PAL_* in src/assets/palettes.h) ---
+BG_BRIGHT    #4060e8 #90e060 #60c040 #184818   # water, grass tuft, bank, dark edge
+BG_DARK      #4060e8 #50a038 #288028 #103010
+BG_ROAD      #4060e8 #787880 #f0c830 #282828   # water, asphalt, yellow, dark edge
+BG_BRIDGE    #4060e8 #787880 #f0c830 #282828   # same as the road in this theme
+BG_HUD       #f0e048 #909090 #484848 #000000   # needle, grey, -, black gauge
+BG_HUD_TEXT  #f0e048 #909090 #484848 #f0e048   # -, grey, -, yellow text
+
+# --- bridge-hit flash (replaces BG palettes 0..3 for 23 frames) ---
+FLASH_BRIGHT #e8e8e8 #f0a080 #e86040 #401010
+FLASH_DARK   #e8e8e8 #e08868 #c84830 #401010
+FLASH_ROAD   #e8e8e8 #c8c8c8 #f07840 #401010
+FLASH_BRIDGE #e8e8e8 #c8c8c8 #f07840 #401010
+
+# --- sprite palettes (index = SPAL_*; colour 0 is transparent) ---
+SPR_JET       #000000 #fff8c8 #f0c830 #704800
+SPR_SHIP      #000000 #e0e0e0 #c83028 #282830
+SPR_FUEL      #000000 #f8f8f8 #d82828 #701010
+SPR_HOUSE     #000000 #f8e8b8 #d03828 #402010
+SPR_EXPLOSION #000000 #f8f078 #f08820 #b82010
+SPR_HELI      #000000 #b0e0f8 #507828 #101810
+SPR_PLANE     #000000 #f8f8f8 #a8b0c8 #202848
+SPR_TREE      #000000 #98e060 #186818 #503010
+
+# Palette of the 4 house tiles TL TR BL BR (unmirrored): house left, tree right
+HOUSE_TILES  HOUSE TREE HOUSE TREE
