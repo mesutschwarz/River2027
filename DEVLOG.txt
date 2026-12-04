@@ -105,6 +105,15 @@ before the fix landed, so it ships as 0.12.1:
   cancelling each other. (The PR form for these changes failed to open, so
   this release is the first one committed directly to `main`.)
 
+## v0.12.2 - 2026-12-04 - back-fill diagnostics
+
+First release in the fast loop. 0.12.1 worked on `main` (builds 29 and 30,
+0 lag frames, one `v0.12.1` release with build history, old PR release
+removed), but v0.10.0 was still not back-filled - so the stdin theory was not
+the (only) cause. The Actions logs are not readable from here, so every
+back-fill attempt now writes its result (and the full `make` output on
+failure) to `builds/_logs/` on `gh-pages`.
+
 ---
 
 ## Open items
@@ -117,3 +126,4 @@ before the fix landed, so it ships as 0.12.1:
 - Sound is a Game Boy approximation; a register-level port of the Atari
   `DoSound` routine is still open.
 - Profiler coverage of later levels (the scripted player dies early).
+- v0.10.0 back-fill release: find the cause in `builds/_logs/` (0.12.2).

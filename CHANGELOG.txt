@@ -39,6 +39,24 @@ Every code change, fixed problem and new feature must get an entry
     branch, listed under "All versions" on the player page (one row per
     line, earlier builds expandable).
 
+## [0.12.2] - 2026-12-04
+
+Back-fill diagnostics: v0.10.0 is still not released after the 0.12.1 fix, so
+every back-fill attempt is now recorded where it can be read without the
+Actions logs.
+
+### Fixed
+- Back-fill of older versions: `make` and `gh release create` inside the loop
+  no longer read from stdin.
+
+### Added
+- Back-fill log on `gh-pages`: `builds/_logs/backfill-<build id>.txt` (one line per
+  attempt: build id, version, released / failed and why) and
+  `builds/_logs/backfill-<version>.log` (full `make` output of a failed build).
+- CI results of 0.12.1: builds 29 and 30 released `v0.12.1` with **0 lag
+  frames** on DMG and CGB; the old pre-release `v0.12.0-pr.3.build.26` was
+  removed automatically and its build is listed under the `pr-3` line.
+
 ## [0.12.1] - 2026-12-04
 
 Tidy Releases tab: one release per version and one pre-release per pull

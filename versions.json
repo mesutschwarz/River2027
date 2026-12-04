@@ -23,6 +23,29 @@
    "line": "v0.11.0"
   },
   {
+   "id": "v0.12.2.build.31",
+   "line": "v0.12.2",
+   "version": "0.12.2",
+   "lag": "DMG 0 / CGB 0",
+   "kind": "release",
+   "build": 31,
+   "pr": null,
+   "sha": "5f24ffb84b0d838e8f309188348ad51f19b3a34f",
+   "date": "2026-12-04T14:04:25Z",
+   "release_url": "https://github.com/mesutschwarz/River2027/releases/tag/v0.12.2",
+   "summary": "Back-fill diagnostics: v0.10.0 is still not released after the 0.12.1 fix, so every back-fill attempt is now recorded where it can be read without the Actions logs.",
+   "roms": [
+    {
+     "label": "original",
+     "file": "river_raid.gb"
+    },
+    {
+     "label": "cute",
+     "file": "river_raid_cute.gb"
+    }
+   ]
+  },
+  {
    "id": "v0.12.1.build.30",
    "line": "v0.12.1",
    "version": "0.12.1",
