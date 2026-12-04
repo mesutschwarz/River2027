@@ -2,6 +2,8 @@
 #
 #   make          build river_raid.gb (needs GBDK-2020 4.2+ in $(GBDK_HOME))
 #   make test     host-side regression tests (gcc / clang, no GBDK needed)
+#   make assets   regenerate src/assets/*.c from art/*.txt (python3)
+#   make check    version consistency + generated assets up to date (python3)
 #   make clean    remove build outputs
 
 GBDK_HOME ?= /opt/gbdk
@@ -29,12 +31,21 @@ HDRS = $(wildcard src/*.h src/assets/*.h)
 
 HOST_STRICT = -std=c89 -pedantic -Wall -Wextra -Werror
 
-.PHONY: all test clean
+PYTHON ?= python3
+
+.PHONY: all test assets check clean
 
 all: $(PROJECT)
 
 $(PROJECT): $(SRCS) $(HDRS)
 	$(LCC) $(CFLAGS) -o $(PROJECT) $(SRCS)
+
+assets:
+	$(PYTHON) tools/gen_assets.py
+
+check:
+	$(PYTHON) tools/check_version.py
+	$(PYTHON) tools/gen_assets.py --check
 
 test: test/test_runner
 	./test/test_runner

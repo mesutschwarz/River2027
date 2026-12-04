@@ -1,8 +1,8 @@
 /* src/main.c - GBDK-2020 hardware loop, VRAM streaming, HUD, OAM, CGB palettes
  *
  * Frame contract (see Technical.md):
- *   Phase A (active display): input, game_step_frame(), then at most ONE heavy
- *            job (new block latch / build one BG row / prepare HUD), write shadow_OAM.
+ *   Phase A (active display): input, game_step_frame(), build next BG row,
+ *            prepare HUD buffers, write shadow_OAM.
  *   Phase B: vsync()  (GBDK VBL ISR copies shadow_OAM via OAM DMA)
  *   Phase C (VBlank): SCY/palette, at most ONE VRAM job group per frame
  *            (BG row [+CGB attrs] and/or bridge clear, otherwise HUD), sound.
@@ -17,6 +17,10 @@
 #include "assets/bg_tiles.h"
 #include "assets/hud_tiles.h"
 #include "assets/sprite_tiles.h"
+#include "version.h"
+
+/* Version tag stored in ROM (find it with a hex viewer / `strings`) */
+const char game_version_tag[] = "RIVER RAID GB v" GAME_VERSION_STRING;
 
 /* ---- Performance counters (read by tools/profile_rom.py via the .noi map) ---- */
 uint16_t perf_frames;     /* main-loop iterations */
@@ -68,34 +72,52 @@ static uint8_t prebuilt_bg_row = 0;
 static uint8_t prebuilt_ready = 0;
 
 /* ---- CGB palettes (ignored on DMG) ----
- * Colour index: 0 water, 1 road, 2 banks/islands, 3 dark outline.
- * BG palette 0/1 alternate per section like Atari bright/dark green banks. */
+ * Artwork and colour-index legend: the text files in art/ (tools/gen_assets.py).
+ * BG palette 0/1 alternate per section like Atari bright/dark green banks:
+ *   0 water, 1 grass tuft, 2 bank/island, 3 dark edge.
+ * Road palette (rows tr 0..2 of the road block): 0 water (shot bridge),
+ *   1 asphalt, 2 yellow line/railing, 3 dark edge.
+ * HUD: gauge rows use PAL_HUD (3 = black frame, 0 = yellow needle),
+ *   score/lives/logo rows use PAL_HUD_TEXT (3 = yellow text). */
 #define PAL_BRIGHT 0
 #define PAL_DARK 1
-#define PAL_HUD 2
+#define PAL_ROAD 2
+#define PAL_HUD 3
+#define PAL_HUD_TEXT 4
+#define BG_PAL_COUNT 5
+#define BG_FLASH_PAL_COUNT 3 /* sections + road flash when a bridge is hit */
 
-static const palette_color_t bg_palettes[12] = {
-    RGB8(64, 96, 232), RGB8(120, 120, 120), RGB8(96, 200, 64), RGB8(16, 48, 16),   /* 0: bright green section */
-    RGB8(64, 96, 232), RGB8(120, 120, 120), RGB8(40, 136, 40), RGB8(16, 32, 16),   /* 1: dark green section */
-    RGB8(232, 232, 96), RGB8(144, 144, 144), RGB8(72, 72, 72), RGB8(0, 0, 0)        /* 2: HUD */
+static const palette_color_t bg_palettes[BG_PAL_COUNT * 4] = {
+    RGB8(64, 96, 232), RGB8(144, 224, 96), RGB8(96, 192, 64), RGB8(24, 72, 24),     /* 0: bright green section */
+    RGB8(64, 96, 232), RGB8(80, 160, 56), RGB8(40, 128, 40), RGB8(16, 48, 16),      /* 1: dark green section */
+    RGB8(64, 96, 232), RGB8(120, 120, 128), RGB8(240, 200, 48), RGB8(40, 40, 40),   /* 2: road / bridge */
+    RGB8(240, 224, 72), RGB8(144, 144, 144), RGB8(72, 72, 72), RGB8(0, 0, 0),       /* 3: HUD gauge */
+    RGB8(240, 224, 72), RGB8(144, 144, 144), RGB8(72, 72, 72), RGB8(240, 224, 72)   /* 4: HUD text */
 };
-static const palette_color_t bg_palettes_flash[8] = {
-    RGB8(232, 232, 232), RGB8(200, 200, 200), RGB8(232, 96, 64), RGB8(64, 16, 16),
-    RGB8(232, 232, 232), RGB8(200, 200, 200), RGB8(200, 72, 48), RGB8(64, 16, 16)
+static const palette_color_t bg_palettes_flash[BG_FLASH_PAL_COUNT * 4] = {
+    RGB8(232, 232, 232), RGB8(240, 160, 128), RGB8(232, 96, 64), RGB8(64, 16, 16),
+    RGB8(232, 232, 232), RGB8(224, 136, 104), RGB8(200, 72, 48), RGB8(64, 16, 16),
+    RGB8(232, 232, 232), RGB8(200, 200, 200), RGB8(240, 120, 64), RGB8(64, 16, 16)
 };
-/* Sprite palettes: 0 jet/missile, 1 enemies, 2 fuel, 3 house, 4 explosion */
-static const palette_color_t spr_palettes[20] = {
-    RGB8(0, 0, 0), RGB8(248, 232, 120), RGB8(232, 200, 64), RGB8(64, 48, 0),
-    RGB8(0, 0, 0), RGB8(200, 200, 200), RGB8(96, 96, 160), RGB8(16, 16, 48),
-    RGB8(0, 0, 0), RGB8(248, 248, 248), RGB8(216, 64, 64), RGB8(120, 16, 16),
-    RGB8(0, 0, 0), RGB8(232, 232, 232), RGB8(200, 120, 64), RGB8(96, 32, 16),
-    RGB8(0, 0, 0), RGB8(248, 224, 96), RGB8(232, 120, 32), RGB8(160, 32, 16)
+/* Sprite palettes (colour 0 is transparent) */
+static const palette_color_t spr_palettes[32] = {
+    RGB8(0, 0, 0), RGB8(255, 248, 200), RGB8(240, 200, 48), RGB8(112, 72, 0),    /* 0: jet, missile */
+    RGB8(0, 0, 0), RGB8(224, 224, 224), RGB8(200, 48, 40), RGB8(40, 40, 48),     /* 1: tanker ship */
+    RGB8(0, 0, 0), RGB8(248, 248, 248), RGB8(216, 40, 40), RGB8(112, 16, 16),    /* 2: fuel depot */
+    RGB8(0, 0, 0), RGB8(248, 232, 184), RGB8(208, 56, 40), RGB8(64, 32, 16),     /* 3: house */
+    RGB8(0, 0, 0), RGB8(248, 240, 120), RGB8(240, 136, 32), RGB8(184, 32, 16),   /* 4: explosion */
+    RGB8(0, 0, 0), RGB8(176, 224, 248), RGB8(80, 120, 40), RGB8(16, 24, 16),     /* 5: helicopter */
+    RGB8(0, 0, 0), RGB8(248, 248, 248), RGB8(168, 176, 200), RGB8(32, 40, 72),   /* 6: enemy jet */
+    RGB8(0, 0, 0), RGB8(152, 224, 96), RGB8(24, 104, 24), RGB8(80, 48, 16)       /* 7: tree */
 };
 #define SPAL_JET 0
 #define SPAL_ENEMY 1
 #define SPAL_FUEL 2
 #define SPAL_HOUSE 3
 #define SPAL_EXPLOSION 4
+#define SPAL_HELI 5
+#define SPAL_PLANE 6
+#define SPAL_TREE 7
 
 static uint8_t wy_to_bg_row(uint16_t block_wy, uint8_t tr)
 {
@@ -131,8 +153,14 @@ static void write_bkg_row(uint8_t bg_row, const uint8_t *tiles, uint8_t pal)
     set_bkg_tiles(0, bg_row, 20, 1, tiles);
 }
 
-static uint8_t block_palette(const RiverBlock *b)
+/* CGB palette for tile row tr of a block: road rows 0..2 use the road palette,
+ * everything else (including the grass strip above the road) the section one. */
+static uint8_t block_palette(const RiverBlock *b, uint8_t tr)
 {
+    if (b->is_road && tr < 3)
+    {
+        return PAL_ROAD;
+    }
     return b->is_bright_green ? PAL_BRIGHT : PAL_DARK;
 }
 
@@ -152,7 +180,7 @@ static void draw_all_slots_lcd_off(void)
         for (tr = 0; tr < 4; tr++)
         {
             river_build_tile_row(&ab->blk, tr, row_buf);
-            write_bkg_row(wy_to_bg_row(ab->world_y_bot, tr), row_buf, block_palette(&ab->blk));
+            write_bkg_row(wy_to_bg_row(ab->world_y_bot, tr), row_buf, block_palette(&ab->blk, tr));
         }
     }
     SCY_REG = (uint8_t)(0U - (uint8_t)game.world_y);
@@ -303,15 +331,21 @@ static void init_hud_static(void)
 
     if (is_cgb)
     {
+        /* rows 0 and 3: score, lives, logo, player (yellow text);
+         * rows 1..2: fuel gauge (black frame, yellow needle) */
+        VBK_REG = 1;
+        for (i = 0; i < 20; i++)
+        {
+            row_buf[i] = PAL_HUD_TEXT;
+        }
+        set_win_tiles(0, 0, 20, 1, row_buf);
+        set_win_tiles(0, 3, 20, 1, row_buf);
         for (i = 0; i < 20; i++)
         {
             row_buf[i] = PAL_HUD;
         }
-        VBK_REG = 1;
-        set_win_tiles(0, 0, 20, 1, row_buf);
         set_win_tiles(0, 1, 20, 1, row_buf);
         set_win_tiles(0, 2, 20, 1, row_buf);
-        set_win_tiles(0, 3, 20, 1, row_buf);
         VBK_REG = 0;
     }
 
@@ -359,7 +393,7 @@ static void render_sprites(void)
     uint16_t rel;
     uint8_t sy_bot;
     uint8_t x, t, y8, prop;
-    uint8_t tl, tr, bl, br, et;
+    uint8_t tl, tr, bl, br, et, lp, rp;
 
     oam = &shadow_OAM[0];
 
@@ -409,11 +443,11 @@ static void render_sprites(void)
 
         if (t == OBJ_PLANE)
         {
-            PUT_SPR(SPR_PLANE, x, y8, prop | SPAL_ENEMY);
+            PUT_SPR(SPR_PLANE, x, y8, prop | SPAL_PLANE);
         }
         else if (t == OBJ_HELI0 || t == OBJ_HELI1)
         {
-            PUT_SPR((t == OBJ_HELI0) ? SPR_HELI0 : SPR_HELI1, x, y8, prop | SPAL_ENEMY);
+            PUT_SPR((t == OBJ_HELI0) ? SPR_HELI0 : SPR_HELI1, x, y8, prop | SPAL_HELI);
         }
         else if (t == OBJ_SHIP)
         {
@@ -430,14 +464,18 @@ static void render_sprites(void)
         }
         else if (t == OBJ_HOUSE)
         {
+            /* left art column = house (house palette), right = tree (tree
+             * palette); mirrored houses swap the columns and their palettes */
             tl = prop ? SPR_HOUSE_TR : SPR_HOUSE_TL;
             tr = prop ? SPR_HOUSE_TL : SPR_HOUSE_TR;
             bl = prop ? SPR_HOUSE_BR : SPR_HOUSE_BL;
             br = prop ? SPR_HOUSE_BL : SPR_HOUSE_BR;
-            PUT_SPR(tl, x, sy_bot - 16, prop | SPAL_HOUSE);
-            PUT_SPR(tr, x + 8, sy_bot - 16, prop | SPAL_HOUSE);
-            PUT_SPR(bl, x, y8, prop | SPAL_HOUSE);
-            PUT_SPR(br, x + 8, y8, prop | SPAL_HOUSE);
+            lp = prop ? (uint8_t)(S_FLIPX | SPAL_TREE) : SPAL_HOUSE;
+            rp = prop ? (uint8_t)(S_FLIPX | SPAL_HOUSE) : SPAL_TREE;
+            PUT_SPR(tl, x, sy_bot - 16, lp);
+            PUT_SPR(tr, x + 8, sy_bot - 16, rp);
+            PUT_SPR(bl, x, y8, lp);
+            PUT_SPR(br, x + 8, y8, rp);
         }
         else
         {
@@ -480,7 +518,7 @@ static void update_bridge_flash(void)
     }
     if (flash != last_flash)
     {
-        set_bkg_palette(0, 2, flash ? bg_palettes_flash : bg_palettes);
+        set_bkg_palette(0, BG_FLASH_PAL_COUNT, flash ? bg_palettes_flash : bg_palettes);
     }
     last_flash = flash;
 }
@@ -519,8 +557,8 @@ void main(void)
     OBP1_REG = 0xE4;
     if (is_cgb)
     {
-        set_bkg_palette(0, 3, bg_palettes);
-        set_sprite_palette(0, 5, spr_palettes);
+        set_bkg_palette(0, BG_PAL_COUNT, bg_palettes);
+        set_sprite_palette(0, 8, spr_palettes);
     }
 
     set_bkg_data(BG_TILE_VRAM_OFFSET, BG_TILE_COUNT, bg_tile_data);
@@ -587,7 +625,7 @@ void main(void)
              * spreads the two heaviest jobs over different frames. */
             ctx |= PERF_CTX_ROWBUILD;
             river_build_tile_row(&stream_blk, stream_tr, prebuilt_row);
-            prebuilt_pal = block_palette(&stream_blk);
+            prebuilt_pal = block_palette(&stream_blk, stream_tr);
             prebuilt_bg_row = wy_to_bg_row(stream_wy, stream_tr);
             prebuilt_ready = 1;
             stream_tr++;
