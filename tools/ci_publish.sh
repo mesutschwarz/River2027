@@ -170,6 +170,11 @@ python3 tools/site.py index-add "$NEW_INDEX" --id "$BUILD_ID" --line "$LINE" --v
   --lag "$(python3 tools/site.py lag ci-out/perf.md)" "${roms[@]}"
 
 # --------------------------------------------------- back-fill older versions
+# Every back-fill attempt is logged to gh-pages builds/_logs/ (readable without
+# access to the Actions logs): backfill-<build id>.txt = one status line per attempt,
+# backfill-<version>.log = full make output of a failed build.
+LOGS="$WORK/archive/_logs"
+bf_log() { mkdir -p "$LOGS"; echo "$(date -u +'%Y-%m-%d %H:%M') ${BUILD_ID} $*" >> "$LOGS/backfill-${BUILD_ID}.txt"; echo "back-fill: $*"; }
 if [ -z "$PR_NUMBER" ] && [ -f tools/history.txt ]; then
   # read the list on fd 3: make / git / gh inside the loop must not eat its lines
   # (v0.10.0 was skipped this way on the first main build)
@@ -180,13 +185,13 @@ if [ -z "$PR_NUMBER" ] && [ -f tools/history.txt ]; then
     echo "back-fill: $htag from $hsha"
     wt="$WORK/wt-$hv"
     if ! git worktree add --detach "$wt" "$hsha" >/dev/null 2>&1; then
-      echo "::warning::back-fill $htag: commit $hsha not found"; continue
+      echo "::warning::back-fill $htag: commit $hsha not found"; bf_log "$htag FAILED: commit $hsha not found"; continue
     fi
     ha="$WORK/archive/$htag"
     hr="$WORK/rel-$hv"
     mkdir -p "$ha" "$hr"
     hroms=()
-    if make -C "$wt" GBDK_HOME="${GBDK_HOME:-/opt/gbdk}" >"$WORK/build-$hv.log" 2>&1; then
+    if make -C "$wt" GBDK_HOME="${GBDK_HOME:-/opt/gbdk}" </dev/null >"$WORK/build-$hv.log" 2>&1; then
       cp "$wt/river_raid.gb" "$ha/"
       cp "$wt/river_raid.gb" "$hr/river_raid-${htag}.gb"
       label=original
@@ -194,7 +199,9 @@ if [ -z "$PR_NUMBER" ] && [ -f tools/history.txt ]; then
       hroms+=(--rom "${label}=river_raid.gb")
       (zip -q -j "$hr/river_raid-${htag}-debug-symbols.zip" "$wt/river_raid.map" "$wt/river_raid.noi") || true
     else
-      echo "::warning::back-fill $htag: build failed"; tail -n 20 "$WORK/build-$hv.log"; continue
+      echo "::warning::back-fill $htag: build failed"; tail -n 20 "$WORK/build-$hv.log"
+      mkdir -p "$LOGS"; cp "$WORK/build-$hv.log" "$LOGS/backfill-${hv}.log"
+      bf_log "$htag FAILED: build failed (see backfill-${hv}.log)"; continue
     fi
     if [ -d "$wt/art/cute" ] && make -C "$wt" GBDK_HOME="${GBDK_HOME:-/opt/gbdk}" THEME=cute >>"$WORK/build-$hv.log" 2>&1; then
       cp "$wt/river_raid_cute.gb" "$ha/"
@@ -215,7 +222,9 @@ if [ -z "$PR_NUMBER" ] && [ -f tools/history.txt ]; then
       python3 tools/site.py notes "$wt/CHANGELOG.md" "$hv"
     } > "$WORK/notes-$hv.md"
     gh_ release create "$htag" "$hr"/* --repo "$GITHUB_REPOSITORY" --target "$hsha" --title "v${hv}" \
-      --notes-file "$WORK/notes-$hv.md" --latest=false || { echo "::warning::release $htag failed"; continue; }
+      --notes-file "$WORK/notes-$hv.md" --latest=false </dev/null \
+      || { echo "::warning::release $htag failed"; bf_log "$htag FAILED: gh release create"; continue; }
+    bf_log "$htag released from ${hsha::7}"
     python3 tools/site.py index-add "$NEW_INDEX" --id "$htag" --line "$htag" --version "$hv" --kind history \
       --sha "$hsha" --date "$hdate" --release-url "${REPO_URL}/releases/tag/${htag}" \
       --summary "$hsum" "${hroms[@]}"
