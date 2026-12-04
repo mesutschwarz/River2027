@@ -10,7 +10,7 @@ Every code change, fixed problem and new feature must get an entry
   style). The single source of truth is the `VERSION` file; `src/version.h` and
   the newest heading below must match it (`make check` / CI enforce this).
   - **MINOR** goes up for every change set that adds or changes features,
-    graphics or behaviour (one pull request = one release section).
+    graphics or behaviour (one change set = one release section).
   - **PATCH** goes up for bug-fix-only changes.
   - **MAJOR** stays `0` until the game is declared feature-complete (1.0.0).
 - Every CI run also has a **build number** (GitHub Actions run number). The web
@@ -21,20 +21,74 @@ Every code change, fixed problem and new feature must get an entry
   Removed.
 - A pull request may contain more than one release when the direction changes
   after review (PR #2: 0.10.0, then 0.11.0); each keeps its own section.
+- **Fast loop (since 0.12.1)**: changes are committed straight to `main`
+  with their own version + CHANGELOG / DEVLOG entry; CI publishes the new
+  ROMs, the web player and the release `vX.Y.Z` within minutes. Going back
+  = play an earlier version from the web player's "All versions" list (or
+  its release). Pull requests stay possible for larger experiments.
 - Every version also gets an entry in `docs/DEVLOG.md` (the readable story of
   the project); `make check` enforces it.
 - Every CI build is published (see `tools/ci_publish.sh`):
-  - GitHub release with both ROMs, debug symbols, graphics previews, the web
-    player, `CHANGELOG.md` and `DEVLOG.md`. Tags: `vX.Y.Z` (first build of a
-    version on `main`), `vX.Y.Z-build.N` (later builds of that version on
-    `main`), `vX.Y.Z-pr.P.build.N` (pull request builds, marked pre-release).
-  - Version archive of the web player: `builds/<tag>/` and `versions.json` on
-    the `gh-pages` branch, listed under "All versions" on the player page.
+  - GitHub releases: **one release per line**, updated by every build of
+    that line: `vX.Y.Z` (one per version, builds of `main`) and `pr-P` (one
+    pre-release per pull request). The assets are always the newest build;
+    the release notes keep a build history table (build, version, commit,
+    date, lag frames, play link).
+  - Version archive of the web player: **every** build under
+    `builds/<line>.build.<N>/` and in `versions.json` on the `gh-pages`
+    branch, listed under "All versions" on the player page (one row per
+    line, earlier builds expandable).
+
+## [0.12.1] - 2026-12-04
+
+Tidy Releases tab: one release per version and one pre-release per pull
+request, each with a build history. PR #3 (0.12.0) was merged before these
+commits, so they ship as 0.12.1.
+
+### Changed
+- **Fast loop**: changes go straight to `main` (no pull request needed), so
+  every requested change is built, released and playable in the web player
+  a few minutes after the commit; earlier versions stay one click away in
+  "All versions".
+- CI concurrency: `main` builds are queued instead of cancelled (a cancelled
+  run could leave the release of a version deleted but not yet recreated);
+  pull request builds still cancel older runs of the same PR.
+- **GitHub releases from CI, one per line** (`tools/ci_publish.sh`): `main`
+  builds update the release `vX.Y.Z` of their version (marked latest), pull
+  request builds update the pre-release `pr-P` of their PR. Every build
+  replaces the assets and moves the tag to the new commit, so the Releases
+  tab gets one entry per version / PR instead of one per push (0.12.0:
+  `vX.Y.Z`, `vX.Y.Z-build.N`, `vX.Y.Z-pr.P.build.N`).
+- Release notes: newest build / commit, play links, a **build history**
+  table carried over from build to build (build id with play link, version,
+  commit, date, DMG/CGB lag frames), the CI frame-timing table and the
+  version's CHANGELOG section (GitHub's generated change list was dropped).
+- New release asset `BUILD-INFO.txt` (build, commit, date, lag frames).
+- Web archive ids are `<line>.build.<N>` (`builds/<line>.build.<N>/`). The
+  "All versions" list on the player page shows one row per line (version,
+  PR or back-filled version) with its newest build and lag frames, and a
+  "+ N earlier builds" toggle for the rest; `?build=` takes a build id or a
+  line.
+- `tools/site.py`: `history` (carry the build history table), `lag` (lag
+  frames from the CI profile); `versions.json` entries get `line` and `lag`.
+  Entries written by 0.12.0 are mapped to their line when the index is
+  loaded (`v0.12.0-pr.3.build.26` -> `pr-3`, linked to PR #3).
+
+### Fixed
+- **Back-fill skipped v0.10.0** on the first `main` build: the
+  `tools/history.txt` loop read its lines from stdin, which the commands in
+  the loop could consume. The list is now read on its own file descriptor;
+  the next `main` build releases the missing v0.10.0.
+- **Old per-build releases stayed behind**: `main` builds now delete every
+  old-style per-build release (`vX.Y.Z-build.N`, `vX.Y.Z-pr.P.build.N`, e.g.
+  `v0.12.0-pr.3.build.26`), PR builds those of their own PR. Their builds
+  stay playable in the web archive.
 
 ## [0.12.0] - 2026-12-04
 
 Build tracking and repository quality: every build is kept, released and
-playable, and the web player never uses a cached ROM.
+playable, and the web player never uses a cached ROM. (Release naming as
+shipped in 0.12.0; replaced by one release per line in 0.12.1.)
 
 ### Added
 - **GitHub releases for every CI build** (`tools/ci_publish.sh`): `main`
@@ -83,7 +137,8 @@ playable, and the web player never uses a cached ROM.
   iteration): `main.c` now starts no heavy job (row build, HUD preparation) in
   an iteration whose VBlank already wrote a BG row. A 4-row block now streams
   in about 8 frames; it spawns 24 px (12 frames at top speed) above the
-  screen, so rows are still written before they become visible.
+  screen, so rows are still written before they become visible. CI (PR #3
+  build 26 and `main` build 27): **0 lag frames** on DMG and CGB.
 
 ## [0.11.0] - 2026-12-04
 

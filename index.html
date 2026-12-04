@@ -38,7 +38,7 @@
 </head>
 <body>
 <main>
-  <h1>River Raid GB <small id="version">v0.12.0</small></h1>
+  <h1>River Raid GB <small id="version">v0.12.1</small></h1>
   <p class="sub">Game Boy port of the Atari 2600 River Raid level generator and gameplay, built with GBDK-2020.
     Click the screen once so it receives keyboard input.</p>
   <div class="layout">
@@ -66,14 +66,15 @@
       <p><a href="CHANGELOG.txt">Changelog</a> &middot; <a href="DEVLOG.txt">Devlog</a> &middot;
         <a href="https://github.com/mesutschwarz/River2027/releases">GitHub releases</a> &middot;
         <a href="#all-versions">All versions</a></p>
-      <p class="muted">Build: <span id="build">v0.12.0 build 27 (v0.12.0) - 8176b76 (2026-12-04 13:20 UTC, GBDK 4.6.0)</span><br>
+      <p class="muted">Build: <span id="build">v0.12.1 build 29 (v0.12.1.build.29) - 0f9493f (2026-12-04 13:50 UTC, GBDK 4.6.0)</span><br>
         Emulator: <a href="https://github.com/binji/binjgb">binjgb</a> (MIT) by Ben Smith.</p>
     </aside>
   </div>
 
   <h2 id="all-versions">All versions</h2>
-  <p class="muted">Every CI build is kept: releases from <code>main</code>, pull request builds (pre-releases)
-    and older versions built from the project history. &ldquo;Play&rdquo; loads that exact ROM into the player above.</p>
+  <p class="muted">Every CI build is kept. One row per version (<code>main</code>), pull request (pre-release) and
+    older version built from the project history, showing its newest build; &ldquo;+ earlier builds&rdquo; opens the rest.
+    &ldquo;Play&rdquo; loads that exact ROM into the player above.</p>
   <table id="versions">
     <thead><tr><th>Version</th><th>Date (UTC)</th><th>Commit</th><th>Play</th><th>Files</th><th>Summary</th></tr></thead>
     <tbody><tr><td colspan="6" class="muted">Loading versions.json&hellip;</td></tr></tbody>
@@ -83,7 +84,7 @@
   /* Placeholders filled in by CI: site root of the Pages site relative to this
    * page ("./" for main, "../../" for preview/pr-N/) and this build's tag. */
   var SITE_ROOT = './';
-  var THIS_BUILD = 'v0.12.0';
+  var THIS_BUILD = 'v0.12.1.build.29';
   var REPO = 'mesutschwarz/River2027';
 
   function el(tag, attrs, text) {
@@ -140,6 +141,44 @@
     return SITE_ROOT + 'index.html?build=' + encodeURIComponent(id) + '&theme=' + encodeURIComponent(label);
   }
 
+  /* One row per release line (vX.Y.Z / pr-N / back-filled version) showing its
+   * newest build; the earlier builds of the line are hidden behind a toggle. */
+  function lineOf(b) { return b.line || b.id; }
+
+  function buildRow(b, isOlder, lineId) {
+    var current = buildId || THIS_BUILD;
+    var cls = [];
+    if (b.id === current || (lineOf(b) === current && !isOlder)) { cls.push('current'); }
+    if (isOlder) { cls.push('older'); }
+    var tr = el('tr', cls.length ? {'class': cls.join(' ')} : {});
+    if (isOlder) { tr.setAttribute('data-line', lineId); tr.style.display = 'none'; }
+    var td = el('td', {}, (isOlder ? '\u2514 ' : '') + b.id);
+    if (!isOlder) {
+      td.appendChild(el('span', {'class': 'badge b-' + b.kind},
+        b.kind === 'pr' ? 'PR #' + b.pr : (b.kind === 'history' ? 'history' : 'release')));
+    }
+    if (b.lag) { td.appendChild(el('div', {'class': 'muted'}, 'lag: ' + b.lag)); }
+    tr.appendChild(td);
+    tr.appendChild(el('td', {}, (b.date || '').replace('T', ' ').replace(/:\d\dZ$|[+-]\d\d:\d\d$/, '')));
+    td = el('td');
+    if (b.sha) {
+      td.appendChild(el('a', {href: 'https://github.com/' + REPO + '/commit/' + b.sha}, b.sha.slice(0, 7)));
+    }
+    tr.appendChild(td);
+    var play = el('td');
+    var files = el('td');
+    (b.roms || []).forEach(function (r) {
+      play.appendChild(el('a', {'class': 'btn', href: playLink(b.id, r.label)}, '\u25B6 ' + r.label));
+      files.appendChild(el('a', {'class': 'btn', href: SITE_ROOT + 'builds/' + b.id + '/' + r.file, download: ''}, r.file));
+    });
+    files.appendChild(el('a', {'class': 'btn', href: SITE_ROOT + 'builds/' + b.id + '/CHANGELOG.txt'}, 'changelog'));
+    if (b.release_url && !isOlder) { files.appendChild(el('a', {'class': 'btn', href: b.release_url}, 'release')); }
+    tr.appendChild(play);
+    tr.appendChild(files);
+    tr.appendChild(el('td', {'class': 'summary'}, isOlder ? '' : (b.summary || '')));
+    return tr;
+  }
+
   function renderVersions(builds) {
     var tbody = document.querySelector('#versions tbody');
     tbody.innerHTML = '';
@@ -147,30 +186,31 @@
       tbody.appendChild(el('tr')).appendChild(el('td', {colspan: '6', 'class': 'muted'}, 'No archived builds yet.'));
       return;
     }
-    builds.forEach(function (b) {
-      var tr = el('tr', (b.id === (buildId || THIS_BUILD)) ? {'class': 'current'} : {});
-      var td = el('td', {}, b.id);
-      td.appendChild(el('span', {'class': 'badge b-' + b.kind},
-        b.kind === 'pr' ? 'PR #' + b.pr : (b.kind === 'history' ? 'history' : 'release')));
-      tr.appendChild(td);
-      tr.appendChild(el('td', {}, (b.date || '').replace('T', ' ').replace(/:\d\dZ$|[+-]\d\d:\d\d$/, '')));
-      td = el('td');
-      if (b.sha) {
-        td.appendChild(el('a', {href: 'https://github.com/' + REPO + '/commit/' + b.sha}, b.sha.slice(0, 7)));
+    var order = [];
+    var lines = {};
+    builds.forEach(function (b) {  /* builds are sorted newest first */
+      var l = lineOf(b);
+      if (!lines[l]) { lines[l] = []; order.push(l); }
+      lines[l].push(b);
+    });
+    order.forEach(function (l) {
+      var list = lines[l];
+      var head = buildRow(list[0], false, l);
+      tbody.appendChild(head);
+      if (list.length > 1) {
+        var btn = el('a', {'class': 'btn', href: '#'}, '+ ' + (list.length - 1) + ' earlier build' + (list.length > 2 ? 's' : ''));
+        btn.addEventListener('click', function (ev) {
+          ev.preventDefault();
+          var rows = tbody.querySelectorAll('tr.older');
+          var show = btn.textContent.charAt(0) === '+';
+          Array.prototype.forEach.call(rows, function (r) {
+            if (r.getAttribute('data-line') === l) { r.style.display = show ? '' : 'none'; }
+          });
+          btn.textContent = (show ? '\u2212 ' : '+ ') + btn.textContent.slice(2);
+        });
+        head.firstChild.appendChild(el('div')).appendChild(btn);
+        list.slice(1).forEach(function (b) { tbody.appendChild(buildRow(b, true, l)); });
       }
-      tr.appendChild(td);
-      var play = el('td');
-      var files = el('td');
-      (b.roms || []).forEach(function (r) {
-        play.appendChild(el('a', {'class': 'btn', href: playLink(b.id, r.label)}, '\u25B6 ' + r.label));
-        files.appendChild(el('a', {'class': 'btn', href: SITE_ROOT + 'builds/' + b.id + '/' + r.file, download: ''}, r.file));
-      });
-      files.appendChild(el('a', {'class': 'btn', href: SITE_ROOT + 'builds/' + b.id + '/CHANGELOG.txt'}, 'changelog'));
-      if (b.release_url) { files.appendChild(el('a', {'class': 'btn', href: b.release_url}, 'release')); }
-      tr.appendChild(play);
-      tr.appendChild(files);
-      tr.appendChild(el('td', {'class': 'summary'}, b.summary || ''));
-      tbody.appendChild(tr);
     });
   }
 
@@ -187,7 +227,9 @@
     var builds = data.builds || [];
     renderVersions(builds);
     if (!buildId) { return; }
-    var b = builds.filter(function (x) { return x.id === buildId; })[0];
+    /* ?build= accepts a build id or a release line (= its newest build) */
+    var b = builds.filter(function (x) { return x.id === buildId; })[0] ||
+            builds.filter(function (x) { return lineOf(x) === buildId; })[0];
     if (!b || !b.roms || !b.roms.length) {
       document.getElementById('now-build').textContent = buildId + ' (not found - playing this build)';
       start(theme === 'cute' ? 'river_raid_cute.gb' : 'river_raid.gb', theme);

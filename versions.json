@@ -19,6 +19,30 @@
      "label": "cute",
      "file": "river_raid_cute.gb"
     }
+   ],
+   "line": "v0.11.0"
+  },
+  {
+   "id": "v0.12.1.build.29",
+   "line": "v0.12.1",
+   "version": "0.12.1",
+   "lag": "DMG 0 / CGB 0",
+   "kind": "release",
+   "build": 29,
+   "pr": null,
+   "sha": "0f9493f96e87f11579d432c6237044f755f03a95",
+   "date": "2026-12-04T13:50:34Z",
+   "release_url": "https://github.com/mesutschwarz/River2027/releases/tag/v0.12.1",
+   "summary": "Tidy Releases tab: one release per version and one pre-release per pull request, each with a build history. PR #3 (0.12.0) was merged before these commits, so they ship as 0.12.1.",
+   "roms": [
+    {
+     "label": "original",
+     "file": "river_raid.gb"
+    },
+    {
+     "label": "cute",
+     "file": "river_raid_cute.gb"
+    }
    ]
   },
   {
@@ -40,7 +64,8 @@
      "label": "cute",
      "file": "river_raid_cute.gb"
     }
-   ]
+   ],
+   "line": "v0.12.0"
   },
   {
    "id": "v0.12.0-pr.3.build.26",
@@ -50,7 +75,7 @@
    "pr": 3,
    "sha": "f0739230b9398e00273b45cedcfe0b2b45f641d0",
    "date": "2026-12-04T13:19:44Z",
-   "release_url": "https://github.com/mesutschwarz/River2027/releases/tag/v0.12.0-pr.3.build.26",
+   "release_url": "https://github.com/mesutschwarz/River2027/pull/3",
    "summary": "Build tracking and repository quality: every build is kept, released and playable, and the web player never uses a cached ROM.",
    "roms": [
     {
@@ -61,7 +86,8 @@
      "label": "cute",
      "file": "river_raid_cute.gb"
     }
-   ]
+   ],
+   "line": "pr-3"
   },
   {
    "id": "v0.9.0",
@@ -78,7 +104,8 @@
      "label": "default",
      "file": "river_raid.gb"
     }
-   ]
+   ],
+   "line": "v0.9.0"
   }
  ]
 }
