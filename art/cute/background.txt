@@ -1,0 +1,106 @@
+# River Raid GB - "cute" theme background (alternative Game Boy artwork, v0.10.0)
+# Source of src/assets/cute/bg_tiles.c - run: python3 tools/gen_assets.py
+# Build this theme with:  make THEME=cute
+#
+# Legend (BG colour index):
+#   .  0  water                 (DMG white      / CGB blue)
+#   -  1  grass tuft / asphalt  (DMG light grey / CGB light green or grey)
+#   o  2  bank / yellow line    (DMG dark grey  / CGB green or yellow)
+#   #  3  dark edge             (DMG black      / CGB dark green or dark grey)
+#
+# CGB palettes: art/cute/palettes.txt. The top tile row of the road block
+# (ROAD_ROW_3 / BRIDGE_*_ROW_3) uses the section palette (grass + water), the
+# three rows below use the road palette (bridge columns: bridge palette, which
+# is identical to the road palette in this theme).
+#
+# River/island tiles 0..27 are generated from their 4-row bank pattern
+# (see river_map.c, PAT_TO_TILE): bank pixels get colour 2 and the
+# BANK_TEXTURE below is stamped onto them (every '-' becomes colour 1).
+
+== BANK_TEXTURE
+........
+..-.....
+.-.-....
+........
+........
+......-.
+.....-.-
+........
+
+# Road block, bottom (tr = 0) to top (tr = 3); columns 0..7 and 12..19.
+== ROAD_ROW_3
+oooooooo
+oo-ooooo
+o-o-oooo
+oooooooo
+oooooooo
+oooooo-o
+########
+########
+
+== ROAD_ROW_2
+--------
+--------
+--------
+--------
+--------
+--------
+--------
+--------
+
+== ROAD_ROW_1
+--------
+--------
+oooo----
+oooo----
+--------
+--------
+--------
+--------
+
+== ROAD_ROW_0
+--------
+--------
+--------
+--------
+--------
+--------
+########
+########
+
+# Bridge, columns 8..11 (32 px, exactly the river gap at the road).
+# In this theme all four columns use the same tile per row.
+# Shooting it replaces these tiles with water (tile 0).
+== BRIDGE_L_ROW_3 BRIDGE_ROW_3 BRIDGE_ROW_3 BRIDGE_R_ROW_3 BRIDGE_L_ROW_2 BRIDGE_ROW_2 BRIDGE_ROW_2 BRIDGE_R_ROW_2 BRIDGE_L_ROW_1 BRIDGE_ROW_1 BRIDGE_ROW_1 BRIDGE_R_ROW_1 BRIDGE_L_ROW_0 BRIDGE_ROW_0 BRIDGE_ROW_0 BRIDGE_R_ROW_0
+................................
+................................
+................................
+................................
+................................
+................................
+################################
+################################
+oooooooooooooooooooooooooooooooo
+#---#---#---#---#---#---#---#---
+#---#---#---#---#---#---#---#---
+--------------------------------
+--------------------------------
+--------------------------------
+--------------------------------
+--------------------------------
+--------------------------------
+--------------------------------
+oooo----oooo----oooo----oooo----
+oooo----oooo----oooo----oooo----
+--------------------------------
+--------------------------------
+--------------------------------
+--------------------------------
+--------------------------------
+--------------------------------
+--------------------------------
+#---#---#---#---#---#---#---#---
+#---#---#---#---#---#---#---#---
+oooooooooooooooooooooooooooooooo
+################################
+################################

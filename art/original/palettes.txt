@@ -1,0 +1,34 @@
+# River Raid GB - "original" theme Game Boy Color palettes (Atari 2600 colours)
+# Generated into src/assets/original/theme.h by tools/gen_assets.py.
+#
+# Each line: NAME  colour0 colour1 colour2 colour3   (#rrggbb, CGB keeps 5 bits)
+# Colours sampled from the Atari 2600 River Raid sprite sheet (NTSC palette).
+# On the original Game Boy (DMG) colour index 0..3 is white, light grey,
+# dark grey, black for every palette.
+
+# --- background palettes (index = PAL_* in src/assets/palettes.h) ---
+BG_BRIGHT    #2d32b8 #6e9c42 #6e9c42 #6f6f6f   # river, (bank), bank green, road edge
+BG_DARK      #2d32b8 #528230 #528230 #6f6f6f   # second section colour (alternates per bridge)
+BG_ROAD      #e8e84a #aaaaaa #aaaaaa #6f6f6f   # yellow line, asphalt, (asphalt), edge
+BG_BRIDGE    #2d32b8 #86861d #69690f #7c2c00   # river, olive, dark olive, brown
+BG_HUD       #e8e84a #8e8e8e #8e8e8e #000000   # needle, grey, (grey), black gauge
+BG_HUD_TEXT  #e8e84a #8e8e8e #8e8e8e #e8e84a   # -, grey, (grey), yellow digits / logo
+
+# --- bridge-hit flash (replaces BG palettes 0..3 for 23 frames) ---
+FLASH_BRIGHT #d6d6d6 #d65c5c #d65c5c #6f6f6f
+FLASH_DARK   #d6d6d6 #b04040 #b04040 #6f6f6f
+FLASH_ROAD   #e8e84a #d6d6d6 #d6d6d6 #6f6f6f
+FLASH_BRIDGE #d6d6d6 #d65c5c #b04040 #7c2c00
+
+# --- sprite palettes (index = SPAL_*; colour 0 is transparent) ---
+SPR_JET       #000000 #183b9d #a26221 #e8e84a   # debris blue, debris brown, yellow jet
+SPR_SHIP      #000000 #54a0c5 #a33915 #000000   # light blue, red-brown hull, black cabin
+SPR_FUEL      #000000 #d6d6d6 #d6d6d6 #d65c5c   # -, white-grey band, red band
+SPR_HOUSE     #000000 #d6d6d6 #d6d6d6 #000000   # wall, (wall), black roof
+SPR_EXPLOSION #000000 #e8e84a #9ed065 #e8e84a   # -, light green, yellow
+SPR_HELI      #000000 #d2a44a #004030 #000094   # tan rotor, dark green body, navy stripe
+SPR_PLANE     #000000 #75b5ef #75cceb #7580f0   # fuselage, wing, top (Atari blues)
+SPR_TREE      #000000 #9ed065 #9ed065 #484800   # light green crown, olive trunk
+
+# Palette of the 4 house tiles TL TR BL BR (unmirrored): house on top, tree below
+HOUSE_TILES  HOUSE HOUSE TREE TREE

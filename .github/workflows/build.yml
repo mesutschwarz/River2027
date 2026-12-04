@@ -1,7 +1,8 @@
 name: Build, test & publish
 
-# - Every push / PR: host regression tests, GBDK-2020 ROM build, headless
-#   frame-timing profile (PyBoy) and a playable web build (binjgb wasm).
+# - Every push / PR: version + generated-asset check, host regression tests,
+#   GBDK-2020 ROM builds (original + cute graphics theme), headless frame-timing
+#   profile (PyBoy), graphics previews and a playable web build (binjgb wasm).
 # - main            -> published to the root of the gh-pages branch (GitHub Pages)
 # - pull request N  -> published to gh-pages/preview/pr-N/ and linked in a PR comment
 
@@ -36,6 +37,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Version and generated assets (make check)
+        run: |
+          make check 2>&1 | tee ci-check.log
+          echo "GAME_VERSION=$(cat VERSION)" >> "$GITHUB_ENV"
+
       - name: Host regression tests (make test)
         run: make test 2>&1 | tee ci-test.log
 
@@ -54,11 +60,16 @@ jobs:
           tar -xzf gbdk.tar.gz -C "$HOME"
           rm gbdk.tar.gz
 
-      - name: Build ROM
+      - name: Build ROMs (original theme + cute theme)
         run: |
           make GBDK_HOME="$HOME/gbdk" 2>&1 | tee ci-build.log
-          ls -l river_raid.gb
-          test "$(stat -c %s river_raid.gb)" -ge 32768
+          make GBDK_HOME="$HOME/gbdk" THEME=cute 2>&1 | tee -a ci-build.log
+          ls -l river_raid.gb river_raid_cute.gb
+          for rom in river_raid.gb river_raid_cute.gb; do
+            test "$(stat -c %s "$rom")" -ge 32768
+          done
+          grep -q "RIVER RAID GB v${GAME_VERSION} original" river_raid.gb
+          grep -q "RIVER RAID GB v${GAME_VERSION} cute" river_raid_cute.gb
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -72,12 +83,18 @@ jobs:
           python -m pip install --quiet "pyboy==${PYBOY_VERSION}" pillow
           python tools/profile_rom.py river_raid.gb river_raid.noi ci-out 2>&1 | tee ci-profile.log
 
+      - name: Graphics preview
+        run: |
+          python -m pip install --quiet pillow
+          mkdir -p ci-out
+          python tools/gen_assets.py --check --preview-dir ci-out
+
       - name: Assemble web player (binjgb)
         run: |
           set -e
           mkdir -p _site
           cp web/index.html web/play.html _site/
-          cp river_raid.gb river_raid.map river_raid.noi _site/
+          cp river_raid.gb river_raid.map river_raid.noi river_raid_cute.gb _site/
           base="https://raw.githubusercontent.com/binji/binjgb/${BINJGB_COMMIT}"
           for f in docs/binjgb.js docs/binjgb.wasm docs/simple.js docs/simple.css LICENSE; do
             curl -fsSL -o "_site/$(basename "$f")" "$base/$f"
@@ -85,8 +102,14 @@ jobs:
           mv _site/LICENSE _site/BINJGB-LICENSE.txt
           sed -i "s|^const ROM_FILENAME = .*|const ROM_FILENAME = 'river_raid.gb';|" _site/simple.js
           grep -q "const ROM_FILENAME = 'river_raid.gb';" _site/simple.js
-          build_info="${GITHUB_SHA::7} ($(date -u +'%Y-%m-%d %H:%M UTC'), GBDK ${GBDK_VERSION})"
+          # second player page for the alternative "cute" graphics theme
+          sed "s|^const ROM_FILENAME = .*|const ROM_FILENAME = 'river_raid_cute.gb';|" _site/simple.js > _site/simple-cute.js
+          sed "s|simple\.js|simple-cute.js|" web/play.html > _site/play-cute.html
+          grep -q "simple-cute.js" _site/play-cute.html
+          build_info="v${GAME_VERSION} build ${GITHUB_RUN_NUMBER} - ${GITHUB_SHA::7} ($(date -u +'%Y-%m-%d %H:%M UTC'), GBDK ${GBDK_VERSION})"
           sed -i "s|__BUILD_INFO__|${build_info}|" _site/index.html
+          sed -i "s|__VERSION__|${GAME_VERSION}|" _site/index.html
+          cp CHANGELOG.md _site/CHANGELOG.txt
           if [ -d ci-out ]; then cp -r ci-out _site/ci; fi
           touch _site/.nojekyll
           ls -la _site
@@ -94,7 +117,7 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: river_raid-${{ github.sha }}
+          name: river_raid-v${{ env.GAME_VERSION }}-build${{ github.run_number }}-${{ github.sha }}
           path: |
             _site
             ci-*.log
@@ -103,12 +126,13 @@ jobs:
         if: always()
         run: |
           {
-            echo "## River Raid GB build"
+            echo "## River Raid GB v${GAME_VERSION} build ${GITHUB_RUN_NUMBER}"
             echo
             echo '```'
+            cat ci-check.log 2>/dev/null || true
             tail -n 40 ci-test.log 2>/dev/null || true
             echo '```'
-            if [ -f ci-out/perf.md ]; then cat ci-out/perf.md; fi
+            [ -f ci-out/perf.md ] && cat ci-out/perf.md
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish to gh-pages
@@ -143,7 +167,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "Nothing to publish"
           else
-            git commit -m "Publish ${GITHUB_SHA::7} (${GITHUB_REF_NAME})"
+            git commit -m "Publish v${GAME_VERSION} build ${GITHUB_RUN_NUMBER} ${GITHUB_SHA::7} (${GITHUB_REF_NAME})"
             git push origin gh-pages
           fi
 
@@ -157,7 +181,11 @@ jobs:
           owner="${GITHUB_REPOSITORY%%/*}"
           repo="${GITHUB_REPOSITORY#*/}"
           {
-            echo "## CI result for ${GITHUB_SHA::7}: ${JOB_STATUS}"
+            echo "## CI result for v${GAME_VERSION} build ${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7}): ${JOB_STATUS}"
+            echo
+            echo '```'
+            cat ci-check.log 2>/dev/null || echo "(no version/asset check log)"
+            echo '```'
             echo
             echo "<details><summary>Host tests (make test)</summary>"
             echo
@@ -184,5 +212,7 @@ jobs:
             fi
             echo
             echo "Preview (once GitHub Pages is enabled for the gh-pages branch): https://${owner}.github.io/${repo}/preview/pr-${PR_NUMBER}/"
+            echo "Graphics previews: https://${owner}.github.io/${repo}/preview/pr-${PR_NUMBER}/ci/assets-original.png and https://${owner}.github.io/${repo}/preview/pr-${PR_NUMBER}/ci/assets-cute.png"
+            echo "Cute theme player: https://${owner}.github.io/${repo}/preview/pr-${PR_NUMBER}/?theme=cute"
           } > comment.md
           gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file comment.md

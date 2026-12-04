@@ -51,8 +51,11 @@ void river_build_tile_row(const RiverBlock *b, uint8_t tr, uint8_t out_tiles[20]
         uint8_t bridge_tile = (uint8_t)(BG_TILE_BRIDGE_BASE + tr);
         for (tc = 0; tc < 8; tc++)
             out_tiles[tc] = road_tile;
-        for (tc = 8; tc < 12; tc++)
-            out_tiles[tc] = bridge_tile;
+        /* bridge: own end tiles for the posts at both sides */
+        out_tiles[8] = (uint8_t)(BG_TILE_BRIDGE_L_BASE + tr);
+        out_tiles[9] = bridge_tile;
+        out_tiles[10] = bridge_tile;
+        out_tiles[11] = (uint8_t)(BG_TILE_BRIDGE_R_BASE + tr);
         for (tc = 12; tc < 20; tc++)
             out_tiles[tc] = road_tile;
         return;

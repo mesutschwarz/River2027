@@ -20,15 +20,17 @@
     kbd { background: #2b3445; border-radius: 4px; padding: 1px 6px; font-size: 0.85rem; }
     a { color: #7cc4ff; }
     .build { margin-top: 16px; font-size: 0.85rem; color: #9aa4b2; }
+    h1 small { font-size: 0.9rem; font-weight: normal; color: #9aa4b2; }
+    .themes a.active { font-weight: bold; color: #ffd866; text-decoration: none; }
   </style>
 </head>
 <body>
 <main>
-  <h1>River Raid GB</h1>
+  <h1>River Raid GB <small id="version">v__VERSION__</small></h1>
   <p class="sub">Game Boy port of the Atari 2600 River Raid level generator and gameplay, built with GBDK-2020.
     Click the screen once so it receives keyboard input.</p>
   <div class="layout">
-    <div class="screen"><iframe src="play.html" title="River Raid GB emulator" allow="autoplay; fullscreen"></iframe></div>
+    <div class="screen"><iframe id="emu" src="play.html" title="River Raid GB emulator" allow="autoplay; fullscreen"></iframe></div>
     <aside>
       <table>
         <tr><th>Game Boy</th><th>Keyboard</th><th>Action</th></tr>
@@ -41,11 +43,27 @@
         <tr><td>&mdash;</td><td><kbd>Backspace</kbd></td><td>Rewind (emulator)</td></tr>
         <tr><td>&mdash;</td><td><kbd>[</kbd> <kbd>]</kbd></td><td>Change DMG palette (emulator)</td></tr>
       </table>
-      <p><a href="river_raid.gb" download>Download river_raid.gb</a> for BGB, SameBoy, Emulicious, mGBA or a flash cart.</p>
+      <p class="themes">Graphics:
+        <a id="t-original" href="?theme=original">Original (Atari 2600 look)</a> &middot;
+        <a id="t-cute" href="?theme=cute">Cute (alternative)</a></p>
+      <p><a id="rom" href="river_raid.gb" download>Download the ROM</a> for BGB, SameBoy, Emulicious, mGBA or a flash cart.</p>
+      <p><a id="preview" href="ci/assets-original.png">Graphics preview</a> (DMG and Game Boy Color) &middot;
+        <a href="CHANGELOG.txt">Changelog</a></p>
       <p class="build">Build: <span id="build">__BUILD_INFO__</span><br>
         Emulator: <a href="https://github.com/binji/binjgb">binjgb</a> (MIT) by Ben Smith.</p>
     </aside>
   </div>
 </main>
+<script>
+  /* ?theme=cute switches to the ROM built with `make THEME=cute` */
+  (function () {
+    var cute = /[?&]theme=cute(&|$)/.test(window.location.search);
+    var theme = cute ? 'cute' : 'original';
+    document.getElementById('emu').src = cute ? 'play-cute.html' : 'play.html';
+    document.getElementById('rom').href = cute ? 'river_raid_cute.gb' : 'river_raid.gb';
+    document.getElementById('preview').href = 'ci/assets-' + theme + '.png';
+    document.getElementById('t-' + theme).className = 'active';
+  })();
+</script>
 </body>
 </html>
