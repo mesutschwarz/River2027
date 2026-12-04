@@ -114,6 +114,13 @@ the (only) cause. The Actions logs are not readable from here, so every
 back-fill attempt now writes its result (and the full `make` output on
 failure) to `builds/_logs/` on `gh-pages`.
 
+## v0.12.3 - 2026-12-04 - back-fill of v0.10.0, step 2
+
+The new log paid off at once: `v0.10.0 FAILED: gh release create`. The ROM
+of v0.10.0 builds (it is already playable in the web archive under
+`builds/v0.10.0/`), only the GitHub release is refused. 0.12.3 records the
+`gh` error and falls back to pushing the tag with git first.
+
 ---
 
 ## Open items
@@ -126,4 +133,5 @@ failure) to `builds/_logs/` on `gh-pages`.
 - Sound is a Game Boy approximation; a register-level port of the Atari
   `DoSound` routine is still open.
 - Profiler coverage of later levels (the scripted player dies early).
-- v0.10.0 back-fill release: find the cause in `builds/_logs/` (0.12.2).
+- v0.10.0 back-fill release: release creation fails, fallback added in 0.12.3
+  (check `builds/_logs/`).

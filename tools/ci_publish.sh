@@ -221,10 +221,26 @@ if [ -z "$PR_NUMBER" ] && [ -f tools/history.txt ]; then
       echo
       python3 tools/site.py notes "$wt/CHANGELOG.md" "$hv"
     } > "$WORK/notes-$hv.md"
-    gh_ release create "$htag" "$hr"/* --repo "$GITHUB_REPOSITORY" --target "$hsha" --title "v${hv}" \
-      --notes-file "$WORK/notes-$hv.md" --latest=false </dev/null \
-      || { echo "::warning::release $htag failed"; bf_log "$htag FAILED: gh release create"; continue; }
-    bf_log "$htag released from ${hsha::7}"
+    # 1st try: let GitHub create the tag at the commit (--target). If that is
+    # refused, push the tag with git and create the release on the existing tag.
+    rel_log="$WORK/release-$hv.log"
+    if gh_ release create "$htag" "$hr"/* --repo "$GITHUB_REPOSITORY" --target "$hsha" --title "v${hv}" \
+         --notes-file "$WORK/notes-$hv.md" --latest=false </dev/null >"$rel_log" 2>&1; then
+      bf_log "$htag released from ${hsha::7}"
+    else
+      mkdir -p "$LOGS"; cp "$rel_log" "$LOGS/backfill-${hv}-release.log"
+      bf_log "$htag gh release create --target failed (see backfill-${hv}-release.log), retrying with a pushed tag"
+      gh release delete "$htag" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes </dev/null >/dev/null 2>&1 || true
+      if git tag -f "$htag" "$hsha" && git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "refs/tags/${htag}" </dev/null >>"$rel_log" 2>&1 \
+         && gh_ release create "$htag" "$hr"/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "v${hv}" \
+              --notes-file "$WORK/notes-$hv.md" --latest=false </dev/null >>"$rel_log" 2>&1; then
+        bf_log "$htag released from ${hsha::7} (pushed tag)"
+      else
+        cp "$rel_log" "$LOGS/backfill-${hv}-release.log"
+        echo "::warning::release $htag failed"; tail -n 20 "$rel_log"
+        bf_log "$htag FAILED: gh release create (see backfill-${hv}-release.log)"; continue
+      fi
+    fi
     python3 tools/site.py index-add "$NEW_INDEX" --id "$htag" --line "$htag" --version "$hv" --kind history \
       --sha "$hsha" --date "$hdate" --release-url "${REPO_URL}/releases/tag/${htag}" \
       --summary "$hsum" "${hroms[@]}"
