@@ -1,0 +1,112 @@
+# River Raid GB - background artwork (source of src/assets/bg_tiles.c)
+#
+# Edit, then run:  python3 tools/gen_assets.py
+#
+# Legend (BG colour index):
+#   .  0  water                 (DMG white      / CGB blue)
+#   -  1  grass tuft / asphalt  (DMG light grey / CGB light green or grey)
+#   o  2  bank / yellow line    (DMG dark grey  / CGB green or yellow)
+#   #  3  dark edge             (DMG black      / CGB dark green or dark grey)
+#
+# CGB palettes (src/main.c, bg_palettes):
+#   0 bright section  1 dark section : water, grass tuft, bank, dark edge
+#   2 road                            : water, asphalt, yellow, dark edge
+# The top tile row of the road block (ROAD_ROW_3 / BRIDGE_ROW_3) uses the
+# section palette (grass + water), the three rows below use the road palette.
+#
+# River/island tiles 0..27 are generated from their 4-row bank pattern
+# (see river_map.c, PAT_TO_TILE): bank pixels get colour 2 and the
+# BANK_TEXTURE below is stamped onto them (every '-' becomes colour 1).
+
+== BANK_TEXTURE
+........
+..-.....
+.-.-....
+........
+........
+......-.
+.....-.-
+........
+
+# Road block, bottom (tr = 0) to top (tr = 3); columns 0..7 and 12..19.
+== ROAD_ROW_3
+oooooooo
+oo-ooooo
+o-o-oooo
+oooooooo
+oooooooo
+oooooo-o
+########
+########
+
+== ROAD_ROW_2
+--------
+--------
+--------
+--------
+--------
+--------
+--------
+--------
+
+== ROAD_ROW_1
+--------
+--------
+oooo----
+oooo----
+--------
+--------
+--------
+--------
+
+== ROAD_ROW_0
+--------
+--------
+--------
+--------
+--------
+--------
+########
+########
+
+# Bridge, columns 8..11 (32 px, exactly the river gap at the road).
+# Shooting it replaces these tiles with water (tile 0).
+== BRIDGE_ROW_3
+........
+........
+........
+........
+........
+........
+########
+########
+
+== BRIDGE_ROW_2
+oooooooo
+#---#---
+#---#---
+--------
+--------
+--------
+--------
+--------
+
+== BRIDGE_ROW_1
+--------
+--------
+oooo----
+oooo----
+--------
+--------
+--------
+--------
+
+== BRIDGE_ROW_0
+--------
+--------
+--------
+#---#---
+#---#---
+oooooooo
+########
+########
