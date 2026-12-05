@@ -1,6 +1,25 @@
 {
  "builds": [
   {
+   "id": "v0.14.0.build.46",
+   "line": "v0.14.0",
+   "version": "0.14.0",
+   "lag": "DMG 0 / CGB 0",
+   "kind": "release",
+   "build": 46,
+   "pr": null,
+   "sha": "9bde8355d244f4dfa5a62f07b55abeafa4b98318",
+   "date": "2026-12-05T19:03:27Z",
+   "release_url": "https://github.com/mesutschwarz/River2027/releases/tag/v0.14.0",
+   "summary": "The `cute` graphics theme leaves the build and release pipeline. Its sources stay in the repository and still build locally.",
+   "roms": [
+    {
+     "label": "original",
+     "file": "river_raid.gb"
+    }
+   ]
+  },
+  {
    "id": "v0.13.0.build.42",
    "line": "v0.13.0",
    "version": "0.13.0",
