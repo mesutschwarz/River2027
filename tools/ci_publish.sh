@@ -76,14 +76,11 @@ release_exists() {
 A="$WORK/archive/$BUILD_ID"
 mkdir -p "$A"
 roms=()
-for rom in river_raid.gb river_raid_cute.gb; do
-  if [ -f "$rom" ]; then
-    cp "$rom" "$A/"
-    label=original
-    [ "$rom" = river_raid_cute.gb ] && label=cute
-    roms+=(--rom "${label}=${rom}")
-  fi
-done
+# Only the original theme is built and published since 0.14.0 (the cute
+# theme sources stay in the repo: make THEME=cute). Older archived builds
+# keep their cute ROMs in versions.json.
+cp river_raid.gb "$A/"
+roms+=(--rom "original=river_raid.gb")
 cp -f river_raid.map river_raid.noi "$A/" 2>/dev/null || true
 cp -f ci-out/assets-*.png "$A/" 2>/dev/null || true
 cp CHANGELOG.md "$A/CHANGELOG.txt"
@@ -92,7 +89,6 @@ cp CHANGELOG.md "$A/CHANGELOG.txt"
 # ----------------------------------------------- release assets (line tag)
 R="$WORK/rel"
 cp river_raid.gb "$R/river_raid-${LINE}.gb"
-[ -f river_raid_cute.gb ] && cp river_raid_cute.gb "$R/river_raid_cute-${LINE}.gb"
 (zip -q -j "$R/river_raid-${LINE}-debug-symbols.zip" river_raid.map river_raid.noi) || true
 (cd _site && zip -q -r "$R/river_raid-${LINE}-web-player.zip" .) || true
 cp -f ci-out/assets-*.png "$R/" 2>/dev/null || true
@@ -122,9 +118,9 @@ SUMMARY="$(python3 tools/site.py notes CHANGELOG.md "$GAME_VERSION" --summary)"
   echo "This release is updated by every CI build of this line: the files below are always the newest build,"
   echo "every earlier build stays listed in the build history and playable in the web player."
   echo
-  echo "- Play the newest build: ${PLAY_URL} (alternative graphics: \`?theme=cute\`)"
+  echo "- Play the newest build: ${PLAY_URL}"
   echo "- All builds and versions: ${SITE_URL}/#all-versions"
-  echo "- ROMs: \`river_raid-${LINE}.gb\` (original Atari-style graphics), \`river_raid_cute-${LINE}.gb\` (cute graphics)"
+  echo "- ROM: \`river_raid-${LINE}.gb\` (original Atari-style graphics)"
   echo "- History: [CHANGELOG.md](${REPO_URL}/blob/${BUILD_SHA}/CHANGELOG.md), [DEVLOG.md](${REPO_URL}/blob/${BUILD_SHA}/docs/DEVLOG.md)"
   echo
   echo "## Build history"
@@ -209,11 +205,6 @@ if [ -z "$PR_NUMBER" ] && [ -f tools/history.txt ]; then
       echo "::warning::back-fill $htag: build failed"; tail -n 20 "$WORK/build-$hv.log"
       mkdir -p "$LOGS"; cp "$WORK/build-$hv.log" "$LOGS/backfill-${hv}.log"
       bf_log "$htag FAILED: build failed (see backfill-${hv}.log)"; continue
-    fi
-    if [ -d "$wt/art/cute" ] && make -C "$wt" GBDK_HOME="${GBDK_HOME:-/opt/gbdk}" THEME=cute >>"$WORK/build-$hv.log" 2>&1; then
-      cp "$wt/river_raid_cute.gb" "$ha/"
-      cp "$wt/river_raid_cute.gb" "$hr/river_raid_cute-${htag}.gb"
-      hroms+=(--rom "cute=river_raid_cute.gb")
     fi
     cp "$wt/CHANGELOG.md" "$ha/CHANGELOG.txt"
     cp "$wt/CHANGELOG.md" "$hr/CHANGELOG.md"
