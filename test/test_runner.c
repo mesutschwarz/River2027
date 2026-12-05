@@ -10,6 +10,7 @@
 #include "../src/river_gen.c"
 #include "../src/river_map.c"
 #include "../src/game_logic.c"
+#include "../src/debug/cheats.c"
 
 /* Frozen reference generator (test/reference/river_gen_ref.c, symbols renamed) */
 void ref_init_new_game(RiverGenState *s);
@@ -481,6 +482,185 @@ static void test_autopilot(void)
     CHECK(max_level >= 2, "autopilot reaches level 2");
 }
 
+/* ------------------------------------------------------------------ */
+/* Runs n frames the way main.c does with the debug code: joypad filtered by
+ * cheats_input(), slow motion via cheats_step_due(). Returns deaths. */
+static uint16_t run_debug(GameState *g, long n, uint8_t user_joy, uint8_t *max_level)
+{
+    long f;
+    uint8_t joy;
+    static uint8_t prev = 0;
+    uint16_t deaths = 0;
+
+    for (f = 0; f < n; f++)
+    {
+        joy = cheats_input(g, user_joy);
+        if (cheats_step_due())
+        {
+            game_step_frame(g, joy, prev);
+            if (g->game_mode == MODE_EXPLODING)
+                deaths++;
+        }
+        prev = joy;
+        g->hud_dirty = 0;
+        g->new_block_pending = 0;
+        g->full_redraw_needed = 0;
+        check_invariants(g, f);
+        if (g->gen.level > *max_level)
+            *max_level = g->gen.level;
+    }
+    return deaths;
+}
+
+static void test_cheats(void)
+{
+    GameState g;
+    RiverGenState s;
+    RiverBlock b;
+    uint8_t max_level = 0;
+    uint16_t deaths;
+    uint8_t i;
+    uint8_t xs[NUM_ACTIVE_BLOCKS];
+    uint8_t moved;
+    long f;
+    uint8_t lowest_fuel;
+    uint32_t score;
+
+    printf("[11] Debug cheats: watch mode, warp, infinite fuel / lives, freeze, select filter\n");
+
+    /* SELECT never reaches the game in debug builds (it opens the menu) */
+    memset(&g, 0, sizeof g);
+    game_boot(&g);
+    cheats_init(&g);
+    CHECK(g.pre_collision_hook != 0 && g.cheats == 0, "cheats_init installs the hook, no cheats");
+    CHECK(cheats_input(&g, J_SELECT | J_A) == J_A, "SELECT is filtered out");
+
+    /* WATCH MODE from the title screen: autopilot starts the game and flies
+     * through the levels without a single death. */
+    cheats_set_watch(&g, 1);
+    CHECK(cheats_watch_on(&g), "watch preset on");
+    deaths = run_debug(&g, 60000L, 0, &max_level);
+    score = 0;
+    for (i = 0; i < 6; i++)
+        score = score * 10u + g.score_digits[i];
+    printf("  watch mode 60,000 frames: level=%u (max %u) deaths=%u lives=%u score=%lu fuel=%u\n",
+           (unsigned)g.gen.level, (unsigned)max_level, (unsigned)deaths, (unsigned)g.lives,
+           (unsigned long)score, (unsigned)g.fuel_hi);
+    CHECK(!g.attract && g.game_mode != MODE_GAME_OVER, "autopilot started the game");
+    CHECK(deaths == 0, "no deaths in watch mode");
+    CHECK(max_level >= 8, "watch mode makes level progress");
+    CHECK(score > 0, "ramming / shooting scores");
+    CHECK(g.lives >= CFG_START_LIVES, "no jet used (bonus jets only)");
+    cheats_set_watch(&g, 0);
+    CHECK(!cheats_watch_on(&g) && g.cheats == 0 && cheats_flags == 0, "watch preset off");
+
+    /* Bank guard + autopilot WITHOUT god mode: must not crash into the banks
+     * (enemies may still kill it), so it should get further than test [10]. */
+    memset(&g, 0, sizeof g);
+    g.num_players = 1;
+    game_init(&g);
+    cheats_init(&g);
+    cheats_flags = DBG_BANK_GUARD | DBG_AUTOPILOT;
+    g.cheats = CHEAT_INF_LIVES;
+    max_level = 0;
+    deaths = run_debug(&g, 30000L, 0, &max_level);
+    printf("  guard+autopilot+inf lives (no god) 30,000 frames: max level %u, deaths=%u, lives=%u\n",
+           (unsigned)max_level, (unsigned)deaths, (unsigned)g.lives);
+    CHECK(deaths > 0 && g.lives >= CFG_START_LIVES && g.game_mode != MODE_GAME_OVER, "infinite lives");
+    CHECK(max_level >= 5, "guarded autopilot progresses");
+
+    /* Warp to level 2: generator state identical to flying there */
+    memset(&g, 0, sizeof g);
+    game_boot(&g);
+    cheats_init(&g);
+    cheats_warp(&g, 2);
+    CHECK(!g.attract && g.gen.level == 2 && g.game_mode == MODE_SCROLL_IN, "warp starts level 2");
+    s = g.gen;
+    river_gen_restart_section(&s);
+    river_gen_next_block(&s, &b);
+    CHECK(b.prev_pat_id == 12 && b.cur_pat_id == 8 && b.obj_type == OBJ_HOUSE && b.obj_x == 124,
+          "warped level 2 = golden level 2 start");
+    step_n(&g, 80, 0);
+    CHECK(g.game_mode == MODE_INTRO_SCROLL && g.lives == CFG_START_LIVES, "warp costs no jet");
+    for (i = 3; i <= 48; i++)
+    {
+        cheats_warp(&g, i);
+        if (g.gen.level != i)
+            break;
+    }
+    CHECK(i == 49, "warp reaches every level 1..48");
+    cheats_warp(&g, 0);
+    CHECK(g.gen.level == 48, "invalid warp target ignored");
+
+    /* Infinite fuel (+ god so nothing else stops the test) */
+    memset(&g, 0, sizeof g);
+    g.num_players = 1;
+    game_init(&g);
+    cheats_init(&g);
+    g.cheats = CHEAT_INF_FUEL | CHEAT_GOD;
+    step_n(&g, 80, J_UP);
+    lowest_fuel = 0xFF;
+    for (f = 0; f < 5000L; f++)
+    {
+        game_step_frame(&g, 0, 0);
+        if (g.fuel_hi < lowest_fuel)
+            lowest_fuel = g.fuel_hi;
+    }
+    CHECK(lowest_fuel == 0xFF && g.game_mode == MODE_RUNNING, "infinite fuel keeps the tank full");
+
+    /* God mode without infinite fuel: empty tank is harmless */
+    g.cheats = CHEAT_GOD;
+    for (f = 0; f < 5000L; f++)
+        game_step_frame(&g, 0, 0);
+    CHECK(g.fuel_hi == 0 && g.game_mode == MODE_RUNNING, "god mode glides on an empty tank");
+
+    /* Freeze: no enemy moves (level 5 has moving ships, helicopters and planes) */
+    memset(&g, 0, sizeof g);
+    g.num_players = 1;
+    game_init(&g);
+    cheats_init(&g);
+    cheats_warp(&g, 5);
+    g.cheats = CHEAT_FREEZE | CHEAT_GOD | CHEAT_INF_FUEL;
+    step_n(&g, 80, J_UP);
+    moved = 0;
+    for (f = 0; f < 600L; f++)
+    {
+        for (i = 0; i < NUM_ACTIVE_BLOCKS; i++)
+            xs[i] = g.slots[i].blk.obj_x;
+        game_step_frame(&g, 0, 0);
+        if (!g.new_block_pending) /* no slot shift this frame: compare */
+        {
+            for (i = 0; i < NUM_ACTIVE_BLOCKS; i++)
+                if (g.slots[i].blk.obj_x != xs[i])
+                    moved = 1;
+        }
+        g.new_block_pending = 0;
+    }
+    CHECK(!moved, "freeze stops all enemies");
+
+    /* Rapid fire: the missile covers the screen in half the frames */
+    memset(&g, 0, sizeof g);
+    g.num_players = 1;
+    game_init(&g);
+    cheats_init(&g);
+    step_n(&g, 80, J_UP);
+    g.cheats = CHEAT_RAPID_FIRE | CHEAT_GOD | CHEAT_INF_FUEL;
+    game_step_frame(&g, J_A, 0);
+    CHECK(g.missile_active && g.missile_y == JET_SCREEN_Y - 4, "missile fired");
+    game_step_frame(&g, 0, J_A);
+    CHECK(!g.missile_active || g.missile_y == JET_SCREEN_Y - 4 - CFG_RAPID_MISSILE_SPEED, "fast missile");
+
+    /* Slow motion */
+    cheats_slowmo = SLOWMO_QUARTER;
+    moved = 0;
+    for (i = 0; i < 8; i++)
+        moved = (uint8_t)(moved + cheats_step_due());
+    CHECK(moved == 2, "quarter speed runs 2 of 8 frames");
+    cheats_slowmo = SLOWMO_OFF;
+
+    printf("  ok\n");
+}
+
 int main(void)
 {
     printf("River Raid GB host tests\n");
@@ -494,6 +674,7 @@ int main(void)
     test_attract();
     test_soak();
     test_autopilot();
+    test_cheats();
     if (failures)
     {
         printf("\n%d FAILURE(S)\n", failures);
