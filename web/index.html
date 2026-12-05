@@ -47,9 +47,6 @@
       <div class="now">Now playing: <b id="now-build">this build</b> &middot; <span id="now-rom"></span><br>
         <span class="muted">ROM check (downloaded fresh, never from the browser cache):</span>
         <span id="rom-check">&hellip;</span></div>
-      <p class="themes">Graphics:
-        <a id="t-original" href="?theme=original">Original (Atari 2600 look)</a> &middot;
-        <a id="t-cute" href="?theme=cute">Cute (alternative)</a></p>
       <table>
         <tr><th>Game Boy</th><th>Keyboard</th><th>Action</th></tr>
         <tr><td>D-Pad</td><td><kbd>&larr;</kbd> <kbd>&rarr;</kbd></td><td>Steer</td></tr>
@@ -216,12 +213,8 @@
     });
   }
 
-  document.getElementById('t-' + theme).className = 'active';
-  if (buildId) {
-    document.getElementById('t-original').href = '?build=' + encodeURIComponent(buildId) + '&theme=original';
-    document.getElementById('t-cute').href = '?build=' + encodeURIComponent(buildId) + '&theme=cute';
-  }
-
+  /* Since v0.14.0 only the original theme is built; ?theme=cute still plays
+   * the cute ROM of older archived builds (Play buttons in "All versions"). */
   noStore(SITE_ROOT + 'versions.json').then(function (r) {
     if (!r.ok) { throw new Error('HTTP ' + r.status); }
     return r.json();
@@ -234,7 +227,7 @@
             builds.filter(function (x) { return lineOf(x) === buildId; })[0];
     if (!b || !b.roms || !b.roms.length) {
       document.getElementById('now-build').textContent = buildId + ' (not found - playing this build)';
-      start(theme === 'cute' ? 'river_raid_cute.gb' : 'river_raid.gb', theme);
+      start('river_raid.gb', 'original');
       return;
     }
     var rom = b.roms.filter(function (x) { return x.label === theme; })[0] || b.roms[0];
@@ -246,8 +239,8 @@
 
   if (!buildId) {
     document.getElementById('now-build').textContent = THIS_BUILD;
-    document.getElementById('preview').href = 'ci/assets-' + theme + '.png';
-    start(theme === 'cute' ? 'river_raid_cute.gb' : 'river_raid.gb', theme);
+    document.getElementById('preview').href = 'ci/assets-original.png';
+    start('river_raid.gb', 'original');
   }
 </script>
 </body>
