@@ -2,6 +2,7 @@
 #define GAME_LOGIC_H
 
 #include <stdint.h>
+#include "config.h"
 #include "river_gen.h"
 
 #define VIEWPORT_HEIGHT 112 /* 14 tiles above Window HUD (WY=112) */
@@ -39,6 +40,22 @@
 
 #define MAX_PLAYERS 2
 
+/* Cheat hooks: GameState.cheats bits. Only src/debug/cheats.c sets them
+ * (debug menu, CFG_DEBUG builds); 0 = normal Atari rules. game_logic.c reads
+ * them at a few marked "DEBUG HOOK" points and never contains cheat logic
+ * itself. With CFG_DEBUG 0 the checks compile to nothing. */
+#define CHEAT_GOD 0x01        /* jet cannot die: rammed enemies / bridges explode, banks and empty tank are harmless */
+#define CHEAT_INF_FUEL 0x02   /* no fuel is burnt */
+#define CHEAT_INF_LIVES 0x04  /* respawns do not use up jets */
+#define CHEAT_FREEZE 0x08     /* ships, helicopters and planes stop moving */
+#define CHEAT_RAPID_FIRE 0x10 /* missile flies at CFG_RAPID_MISSILE_SPEED: twice the shots */
+
+#if CFG_DEBUG
+#define CHEAT(g, flag) ((g)->cheats & (flag))
+#else
+#define CHEAT(g, flag) 0
+#endif
+
 typedef struct
 {
     RiverBlock blk;
@@ -71,7 +88,7 @@ typedef struct
     uint8_t out; /* 1 = this player's game is over */
 } PlayerState;
 
-typedef struct
+typedef struct GameState_s
 {
     RiverGenState gen;
     ActiveBlock slots[NUM_ACTIVE_BLOCKS];
@@ -121,6 +138,13 @@ typedef struct
     uint8_t new_block_pending;
     RiverBlock new_block;
     uint16_t new_block_wy;
+
+    /* Debug / cheat hooks (see CHEAT_* above). Both stay 0 in normal play;
+     * game_init() does not touch them, so cheats survive a new game. */
+    uint8_t cheats;
+    /* Called by game_step_frame() after movement and scrolling, right before
+     * the collision checks (debug bank guard). NULL = nothing. */
+    void (*pre_collision_hook)(struct GameState_s *g);
 } GameState;
 
 /* Power-on: draws the first section and waits in the title state. */
@@ -128,5 +152,15 @@ void game_boot(GameState *g);
 /* Starts a new game for g->num_players players. */
 void game_init(GameState *g);
 void game_step_frame(GameState *g, uint8_t joy, uint8_t prev_joy);
+
+/* Restarts the current section of the current player (same as after a crash,
+ * but without using up a jet when g->initial_spawn is set). Used by the debug
+ * level warp. */
+void game_respawn(GameState *g);
+
+/* 1 if the horizontal span [x0, x1) touches a bank or island of block b at
+ * double-scanline y (0..15, bottom to top). Used by the collision code and
+ * by the debug autopilot / bank guard. */
+uint8_t game_hits_playfield_row(const RiverBlock *b, uint8_t y, uint8_t x0, uint8_t x1);
 
 #endif

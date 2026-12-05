@@ -19,8 +19,8 @@
 #define J_START 0x80
 #endif
 
-/* Set to 0 for exact Atari 2600 8-frame horizontal ramp-up; 1 for crisp GB D-pad */
-#define CRISP_GB_CONTROLS 1
+/* 0 = exact Atari 2600 8-frame horizontal ramp-up; 1 = crisp GB D-pad (config.h) */
+#define CRISP_GB_CONTROLS CFG_CRISP_CONTROLS
 
 /* Fuel needle has 32 positions (fuel_hi >> 3), see main.c prepare_fuel_gauge_needle() */
 #define FUEL_NEEDLE_SHIFT 3
@@ -40,16 +40,16 @@ static uint8_t score_tens_for_obj(uint8_t obj_type)
     switch (obj_type)
     {
     case OBJ_PLANE:
-        return 10; /* 100 */
+        return CFG_SCORE_PLANE; /* 100 */
     case OBJ_HELI0:
     case OBJ_HELI1:
-        return 6; /*  60 */
+        return CFG_SCORE_HELI; /*  60 */
     case OBJ_SHIP:
-        return 3; /*  30 */
+        return CFG_SCORE_SHIP; /*  30 */
     case OBJ_BRIDGE:
-        return 50; /* 500 */
+        return CFG_SCORE_BRIDGE; /* 500 */
     case OBJ_FUEL:
-        return 8; /*  80 */
+        return CFG_SCORE_FUEL; /*  80 */
     default:
         return 0;
     }
@@ -96,7 +96,7 @@ static void add_score_tens(GameState *g, uint8_t tens)
         /* Carry out of 1,000s (idx==2) into 10,000s awards a bonus life */
         if (idx == 2 && carry > 0)
         {
-            if (g->lives < 9)
+            if (g->lives < CFG_MAX_LIVES)
             {
                 g->lives++;
                 g->hud_dirty |= HUD_DIRTY_LIVES;
@@ -112,7 +112,7 @@ static void add_score_tens(GameState *g, uint8_t tens)
 }
 
 /* Check if horizontal interval [x0, x1) touches riverbank or island at double-scanline y (0..15) */
-static uint8_t hits_playfield_row(const RiverBlock *b, uint8_t y, uint8_t x0, uint8_t x1)
+uint8_t game_hits_playfield_row(const RiverBlock *b, uint8_t y, uint8_t x0, uint8_t x1)
 {
     uint8_t w;
     uint8_t left_end;
@@ -207,7 +207,7 @@ static void setup_section_spawn(GameState *g)
 
     g->world_y = 0;
     g->pos_y_lo = 0;
-    g->player_x = 76;
+    g->player_x = CFG_JET_START_X;
     g->dx_speed = 0;
     g->speed_x = 0;
     g->speed_y = 254;
@@ -305,7 +305,7 @@ void game_init(GameState *g)
         p->random_hi_save = g->gen.random_hi_save;
         p->random_lo_save2 = g->gen.random_lo_save2;
         p->random_hi_save2 = g->gen.random_hi_save2;
-        p->lives = 3;
+        p->lives = CFG_START_LIVES;
         p->initial_spawn = 1;
         p->out = (uint8_t)((i < g->num_players) ? 0 : 1);
         for (k = 0; k < 6; k++)
@@ -316,12 +316,17 @@ void game_init(GameState *g)
     load_player(g, 0);
     g->frame_cnt = 0xFF;
     g->rng8 = 1;
-    g->guided_missile = 1; /* Novice/Guided default, SELECT toggles */
+    g->guided_missile = CFG_GUIDED_MISSILE; /* Novice/Guided default, SELECT toggles */
     g->bridge_flash = 0;
     g->bridge_destroyed_flag = 0;
     g->maxed_out = 0;
     g->attract = 0;
     g->sfx_events = 0;
+    setup_section_spawn(g);
+}
+
+void game_respawn(GameState *g)
+{
     setup_section_spawn(g);
 }
 
@@ -352,7 +357,7 @@ static void finish_explosion(GameState *g)
     uint8_t next = cur;
     uint8_t other;
 
-    if (g->lives == 0)
+    if (g->lives == 0 && !CHEAT(g, CHEAT_INF_LIVES)) /* DEBUG HOOK */
     {
         g->players[cur].out = 1;
     }
@@ -465,7 +470,7 @@ static void update_enemies(GameState *g)
             }
         }
 
-        if (g->game_mode != MODE_RUNNING)
+        if (g->game_mode != MODE_RUNNING || CHEAT(g, CHEAT_FREEZE)) /* DEBUG HOOK */
         {
             continue;
         }
@@ -512,7 +517,7 @@ static void update_enemies(GameState *g)
         }
 
         w_px = obj_width(&ab->blk);
-        hit_pf = hits_playfield_row(&ab->blk, 4, ab->blk.obj_x, (uint8_t)(ab->blk.obj_x + w_px));
+        hit_pf = game_hits_playfield_row(&ab->blk, 4, ab->blk.obj_x, (uint8_t)(ab->blk.obj_x + w_px));
         if (hit_pf)
         {
             if (!ab->patrol_guard)
@@ -632,42 +637,48 @@ static void update_jet_physics(GameState *g, uint8_t joy)
 
     if (joy & J_UP)
     {
-        if (g->speed_y <= 253)
+        if (g->speed_y <= CFG_SPEED_MAX - CFG_SPEED_STEP)
         {
-            g->speed_y = (uint8_t)(g->speed_y + 2);
+            g->speed_y = (uint8_t)(g->speed_y + CFG_SPEED_STEP);
         }
     }
     else if (joy & J_DOWN)
     {
-        if (g->speed_y >= 65)
+        if (g->speed_y >= CFG_SPEED_MIN + CFG_SPEED_STEP)
         {
-            g->speed_y = (uint8_t)(g->speed_y - 2);
+            g->speed_y = (uint8_t)(g->speed_y - CFG_SPEED_STEP);
         }
     }
     else
     {
-        if (g->speed_y < 128)
+        if (g->speed_y < CFG_SPEED_CRUISE)
         {
-            g->speed_y = (uint8_t)(g->speed_y + 2);
+            g->speed_y = (uint8_t)(g->speed_y + CFG_SPEED_STEP);
         }
-        else if (g->speed_y > 128)
+        else if (g->speed_y > CFG_SPEED_CRUISE)
         {
-            g->speed_y = (uint8_t)(g->speed_y - 2);
+            g->speed_y = (uint8_t)(g->speed_y - CFG_SPEED_STEP);
         }
     }
 }
 
 static void update_missile(GameState *g, uint8_t joy)
 {
+    uint8_t step = CFG_MISSILE_SPEED;
+
+    if (CHEAT(g, CHEAT_RAPID_FIRE)) /* DEBUG HOOK */
+    {
+        step = CFG_RAPID_MISSILE_SPEED;
+    }
     if (g->missile_active)
     {
-        if (g->missile_y < 6)
+        if (g->missile_y < step)
         {
             g->missile_active = 0;
         }
         else
         {
-            g->missile_y = (uint8_t)(g->missile_y - 6);
+            g->missile_y = (uint8_t)(g->missile_y - step);
             if (g->guided_missile)
             {
                 g->missile_x = (uint8_t)(g->player_x + 4);
@@ -681,6 +692,28 @@ static void update_missile(GameState *g, uint8_t joy)
         g->missile_y = (uint8_t)(JET_SCREEN_Y - 4);
         g->sfx_events |= SFX_FIRE;
     }
+}
+
+/* An enemy, fuel depot or bridge in slot ab (bottom b_bot) explodes: score,
+ * sound, bridge flash. Used by missile hits and by god-mode ramming. */
+static void destroy_entity(GameState *g, ActiveBlock *ab, uint16_t b_bot)
+{
+    uint8_t t = ab->blk.obj_type;
+
+    if (t == OBJ_BRIDGE)
+    {
+        g->bridge_flash = CFG_BRIDGE_FLASH_FRAMES;
+        g->gen.section_end++;
+        g->bridge_destroyed_flag = 1;
+        g->destroyed_bridge_wy = b_bot;
+        g->sfx_events |= SFX_BRIDGE_HIT;
+    }
+    else
+    {
+        g->sfx_events |= SFX_ENEMY_HIT;
+    }
+    ab->blk.obj_type = OBJ_EXPLOSION1;
+    add_score_tens(g, score_tens_for_obj(t));
 }
 
 /* Returns 1 if the jet died this frame. */
@@ -743,9 +776,10 @@ static uint8_t check_collisions(GameState *g, uint8_t old_fuel_bin)
             dy0 = (uint8_t)((uint8_t)(ov_bot - b_bot) >> 1);
             dy1 = (uint8_t)((uint8_t)(ov_top - b_bot) >> 1);
             dym = (uint8_t)((dy0 + dy1) >> 1);
-            if (hits_playfield_row(&ab->blk, dy0, jet_x0, jet_x1) ||
-                hits_playfield_row(&ab->blk, dym, jet_x0, jet_x1) ||
-                hits_playfield_row(&ab->blk, dy1, jet_x0, jet_x1))
+            if (!CHEAT(g, CHEAT_GOD) && /* DEBUG HOOK: god mode flies through banks */
+                (game_hits_playfield_row(&ab->blk, dy0, jet_x0, jet_x1) ||
+                 game_hits_playfield_row(&ab->blk, dym, jet_x0, jet_x1) ||
+                 game_hits_playfield_row(&ab->blk, dy1, jet_x0, jet_x1)))
             {
                 trigger_player_death(g);
                 return 1;
@@ -765,21 +799,8 @@ static uint8_t check_collisions(GameState *g, uint8_t old_fuel_bin)
                 if ((uint16_t)(mis_wy + 6) >= ent_bot && mis_wy <= ent_top &&
                     (uint8_t)(g->missile_x + 2) >= ex0 && g->missile_x <= ex1)
                 {
-                    if (t == OBJ_BRIDGE)
-                    {
-                        g->bridge_flash = 23;
-                        g->gen.section_end++;
-                        g->bridge_destroyed_flag = 1;
-                        g->destroyed_bridge_wy = b_bot;
-                        g->sfx_events |= SFX_BRIDGE_HIT;
-                    }
-                    else
-                    {
-                        g->sfx_events |= SFX_ENEMY_HIT;
-                    }
-                    ab->blk.obj_type = OBJ_EXPLOSION1;
                     g->missile_active = 0;
-                    add_score_tens(g, score_tens_for_obj(t));
+                    destroy_entity(g, ab, b_bot);
                     if (g->maxed_out)
                     {
                         return 0;
@@ -788,7 +809,7 @@ static uint8_t check_collisions(GameState *g, uint8_t old_fuel_bin)
                 }
             }
             mdy = (uint8_t)((uint8_t)(mis_wy - b_bot) >> 1);
-            if (hits_playfield_row(&ab->blk, mdy, g->missile_x, (uint8_t)(g->missile_x + 2)))
+            if (game_hits_playfield_row(&ab->blk, mdy, g->missile_x, (uint8_t)(g->missile_x + 2)))
             {
                 g->missile_active = 0;
             }
@@ -807,20 +828,28 @@ static uint8_t check_collisions(GameState *g, uint8_t old_fuel_bin)
             {
                 if (t == OBJ_FUEL)
                 {
-                    if (g->fuel_hi >= 254)
+                    if (g->fuel_hi >= 256 - CFG_REFUEL_STEP)
                     {
                         g->fuel_hi = 0xFF;
                         g->fuel_lo = 0xFF;
                     }
                     else
                     {
-                        g->fuel_hi = (uint8_t)(g->fuel_hi + 2);
+                        g->fuel_hi = (uint8_t)(g->fuel_hi + CFG_REFUEL_STEP);
                     }
                     g->refueling = 1;
                     g->sfx_events |= SFX_REFUEL;
                     if ((uint8_t)(g->fuel_hi >> FUEL_NEEDLE_SHIFT) != old_fuel_bin)
                     {
                         g->hud_dirty |= HUD_DIRTY_FUEL;
+                    }
+                }
+                else if (CHEAT(g, CHEAT_GOD)) /* DEBUG HOOK: ramming destroys the object */
+                {
+                    destroy_entity(g, ab, b_bot);
+                    if (g->maxed_out)
+                    {
+                        return 0;
                     }
                 }
                 else
@@ -888,7 +917,7 @@ void game_step_frame(GameState *g, uint8_t joy, uint8_t prev_joy)
         }
         if (joy & LAUNCH_KEYS)
         {
-            g->speed_y = (joy & J_DOWN) ? 64 : 128;
+            g->speed_y = (joy & J_DOWN) ? CFG_SPEED_MIN : CFG_SPEED_CRUISE;
             g->game_mode = MODE_RUNNING;
         }
         else
@@ -905,7 +934,7 @@ void game_step_frame(GameState *g, uint8_t joy, uint8_t prev_joy)
             {
                 g->initial_spawn = 0;
             }
-            else
+            else if (!CHEAT(g, CHEAT_INF_LIVES)) /* DEBUG HOOK */
             {
                 g->lives--;
                 g->hud_dirty |= HUD_DIRTY_LIVES;
@@ -933,19 +962,25 @@ void game_step_frame(GameState *g, uint8_t joy, uint8_t prev_joy)
 
     /* 1. Fuel drain */
     old_fuel_bin = (uint8_t)(g->fuel_hi >> FUEL_NEEDLE_SHIFT);
-    if (g->fuel_lo >= 0x20)
+    if (CHEAT(g, CHEAT_INF_FUEL)) /* DEBUG HOOK: no fuel is burnt */
     {
-        g->fuel_lo = (uint8_t)(g->fuel_lo - 0x20);
     }
-    else
+    else if (g->fuel_lo >= CFG_FUEL_DRAIN)
     {
-        if (g->fuel_hi == 0)
+        g->fuel_lo = (uint8_t)(g->fuel_lo - CFG_FUEL_DRAIN);
+    }
+    else if (g->fuel_hi == 0)
+    {
+        if (!CHEAT(g, CHEAT_GOD)) /* DEBUG HOOK: god mode glides on an empty tank */
         {
             trigger_player_death(g);
             return;
         }
+    }
+    else
+    {
         g->fuel_hi--;
-        g->fuel_lo = (uint8_t)(g->fuel_lo - 0x20);
+        g->fuel_lo = (uint8_t)(g->fuel_lo - CFG_FUEL_DRAIN);
     }
     if ((uint8_t)(g->fuel_hi >> FUEL_NEEDLE_SHIFT) != old_fuel_bin)
     {
@@ -962,5 +997,11 @@ void game_step_frame(GameState *g, uint8_t joy, uint8_t prev_joy)
     update_missile(g, joy);
 
     /* 5. Collisions */
+#if CFG_DEBUG
+    if (g->pre_collision_hook) /* DEBUG HOOK: bank guard (src/debug/cheats.c) */
+    {
+        g->pre_collision_hook(g);
+    }
+#endif
     check_collisions(g, old_fuel_bin);
 }
