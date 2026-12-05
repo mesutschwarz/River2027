@@ -18,7 +18,7 @@ The primary goal of this project is **1:1 behavioral parity** with the original 
 
 ## Table of Contents
 
-- [1. Project Overview & Controls](#1-project-overview--controls)
+- [1. Project Overview & Controls](#1-project-overview--controls) (incl. [Debug Menu](#debug-menu-select), [Configuration](#configuration-srcconfigh))
 - [2. Building & Running](#2-building--running) (incl. [Graphics Themes](#graphics-themes), [Host Tests](#host-tests), [Versioning](#versioning), [Releases & Version Archive](#releases--version-archive), [CI & Web Player](#continuous-integration--web-player), [Profiler](#frame-timing-profiler))
 - [3. How the Atari 2600 Version Works & How We Ported It](#3-how-the-atari-2600-version-works--how-we-ported-it)
 - [4. Game Boy Hardware Mapping & Performance Architecture](#4-game-boy-hardware-mapping--performance-architecture)
@@ -42,6 +42,7 @@ The primary goal of this project is **1:1 behavioral parity** with the original 
 - **Atari-Style Window HUD**: Centered 6-digit score, boxed `E | 1/2 | F` fuel gauge with a 32-step sliding needle, lives counter, player indicator, and copyright footer.
 - **Editable Text Artwork**: All graphics and colours are text files in `art/`, converted to C by `tools/gen_assets.py`; no pixel data is hardcoded inside game logic.
 - **Every build kept**: one GitHub release per version / pull request with a build history, and every single build playable in the web player's version list.
+- **Developer tools**: all tunable values in [`src/config.h`](src/config.h), and a [debug menu on SELECT](#debug-menu-select) with god mode, bank guard, autopilot, infinite fuel / lives, freeze, rapid fire, slow motion, level warp and a one-switch **watch mode** (`make DEBUG=0` builds without it).
 
 ### Controls
 
@@ -50,10 +51,75 @@ The primary goal of this project is **1:1 behavioral parity** with the original 
 | **D-Pad Left / Right** | Steer jet horizontally |
 | **D-Pad Up / Down** | Accelerate (`254` max) / Decelerate (`64` min); neutral returns to cruise (`128`) |
 | **A** or **B** | Fire missile (also launches the jet after the scroll-in) |
-| **SELECT** | Title / game over: toggle **1P / 2P**. In flight: toggle **Guided Missile** (Novice, default ON) vs. **Straight Missile** (Expert) |
+| **SELECT** | Opens the **[debug menu](#debug-menu-select)** (default build; 1P / 2P and missile mode are menu items there). Release build `make DEBUG=0`: title / game over: toggle **1P / 2P**; in flight: toggle **Guided Missile** (Novice, default ON) vs. **Straight Missile** (Expert) |
 | **START** | Title / game over: start a new game |
 
 Web player keyboard: arrows = D-Pad, **X** = A, **Z** = B, **Enter** = START, **Tab** = SELECT.
+
+### Debug Menu (SELECT)
+
+Press **SELECT** (web player: **Tab**) at any time. The game pauses, the
+sound is muted, and the menu appears under the live HUD:
+
+```text
+ DEBUG V0.13.0
+ LV02 SB16 LAG00000          level, section block, lag frames since power-on
+>GOD MODE             OFF
+ BANK GUARD           OFF
+ AUTOPILOT            OFF
+ INF FUEL             OFF
+ INF LIVES            OFF
+ FREEZE FOES          OFF
+ RAPID FIRE           OFF
+ SLOW MOTION          OFF
+ WARP LEVEL         < 02 >
+ MISSILE           GUIDED
+ PLAYERS               1P
+ WATCH MODE           OFF
+```
+
+**UP / DOWN** choose, **LEFT / RIGHT / A** change, **B / SELECT / START** close.
+
+| Item | Effect |
+|---|---|
+| `GOD MODE` | The jet cannot die: enemies, fuel depots and bridges it touches explode and score as if shot; banks, islands and an empty tank are harmless. |
+| `BANK GUARD` | Banks and islands push the jet back into the water (up to `CFG_BANK_GUARD_RANGE` px per frame; at island forks it stays in its channel). |
+| `AUTOPILOT` | The jet flies itself: follows the middle of the river ahead, picks a channel at islands, steers to fuel when low, keeps firing, takes off and restarts games. Without god mode it also slows down and dodges enemies. A D-pad direction from you overrides its steering. |
+| `INF FUEL` / `INF LIVES` | Tank stays full / respawns cost no jet. |
+| `FREEZE FOES` | Ships, helicopters and planes stop moving. |
+| `RAPID FIRE` | Missile flies twice as fast (`CFG_RAPID_MISSILE_SPEED`), i.e. twice the shots (one missile at a time, like the Atari). |
+| `SLOW MOTION` | OFF / 1/2 / 1/4 game speed. |
+| `WARP LEVEL` | LEFT / RIGHT choose level 1..48, **A** restarts at the start of that level (score and jets kept, costs no jet). |
+| `MISSILE`, `PLAYERS` | Guided / straight missile; 1P / 2P (between games). |
+| `WATCH MODE` | One switch for god mode + bank guard + autopilot + infinite fuel + infinite lives: open the menu, switch it on, close, and watch. |
+
+How it is built: all debug code is in `src/debug/` (`cheats.c` = rules,
+autopilot, warp - plain C, tested on the host by test `[11]`;
+`debug_menu.c` = the GBDK screen; `debug_font.c` = 5x7 font). The game
+rules in `game_logic.c` only read `GameState.cheats` at a few places marked
+`DEBUG HOOK`. `make DEBUG=0` builds the game without any of it.
+Cheats can also be on from power-on: `make CFG="-DCFG_DEBUG_BOOT_CHEATS=0x07"`
+(bits `CHEAT_*` in `src/game_logic.h`).
+
+### Configuration (`src/config.h`)
+
+Every tunable value is a `CFG_*` define in [`src/config.h`](src/config.h)
+with its default and a description; values marked `[ATARI]` are the
+original Atari 2600 values. Edit the file, or override values for one build
+without editing it: `make CFG="-DCFG_START_LIVES=5 -DCFG_FUEL_DRAIN=0x10"`.
+
+| Group | Settings (default) |
+|---|---|
+| Developer tools | `CFG_DEBUG` (1, set by `make DEBUG=`), `CFG_DEBUG_BOOT_CHEATS` (0), `CFG_AUTOPILOT_LOOKAHEAD` (20), `CFG_AUTOPILOT_DODGE` (40), `CFG_AUTOPILOT_FUEL_SEEK` (0x90), `CFG_BANK_GUARD_RANGE` (12), `CFG_RAPID_MISSILE_SPEED` (12) |
+| Controls | `CFG_CRISP_CONTROLS` (1 = crisp GB D-pad, 0 = Atari ramp-up), `CFG_GUIDED_MISSILE` (1) |
+| Jet | `CFG_JET_START_X` (76), `CFG_SPEED_MIN` / `CRUISE` / `MAX` / `STEP` (64 / 128 / 254 / 2), `CFG_MISSILE_SPEED` (6) |
+| Fuel | `CFG_FUEL_DRAIN` (0x20 per frame = 34 s per tank), `CFG_REFUEL_STEP` (2), `CFG_LOW_FUEL_WARNING` (0x40) |
+| Lives & score | `CFG_START_LIVES` (3), `CFG_MAX_LIVES` (9), `CFG_SCORE_PLANE` / `HELI` / `SHIP` / `FUEL` / `BRIDGE` (10 / 6 / 3 / 8 / 50, in tens) |
+| Level generator | `CFG_SEED_LO` / `CFG_SEED_HI` (0x14 / 0xA8) |
+| Effects | `CFG_BRIDGE_FLASH_FRAMES` (23) |
+
+The host tests check Atari behaviour with the defaults; a changed value can
+make a test fail on purpose (e.g. another seed changes the golden levels).
 
 ---
 
@@ -73,6 +139,8 @@ export GBDK_HOME=/path/to/gbdk
 make clean
 make                # river_raid.gb       (original Atari 2600-style graphics)
 make THEME=cute     # river_raid_cute.gb  (alternative cute graphics)
+make DEBUG=0        # release build without the SELECT debug menu / cheats
+make CFG="-DCFG_START_LIVES=5"   # override src/config.h values for one build
 make assets         # after editing art/...: regenerate src/assets/...
 make check          # version numbers consistent + generated assets up to date
 ```
@@ -108,8 +176,9 @@ Compiles `test/test_runner.c` with the host `gcc` (strict C89, `-Werror`) agains
 | 8 | Title state (SELECT / START) |
 | 9 | 400,000-frame random-input soak with invariants |
 | 10 | Autopilot (stay centred, keep firing) reaches level 2 |
+| 11 | Debug cheats (`src/debug/cheats.c`): watch mode 60,000 frames from the title (level 48, 0 deaths), guarded autopilot without god mode, warp = golden level 2 start and every level 1..48, infinite fuel / lives, god mode on an empty tank, freeze, rapid fire, slow motion, SELECT filter |
 
-Plus a strict C89 syntax check of `main.c`, `sound.c` and the generated assets of every theme.
+Plus a strict C89 syntax check of `main.c`, `sound.c` and the generated assets of every theme, of `src/debug/`, and of a `DEBUG=0` build.
 
 ### Versioning
 
@@ -284,6 +353,8 @@ Checking all `450 × 4 = 1,800` possible tile rows revealed that **every riverba
   - Slots `28..31`: 4 road tiles (`tr = 0..3`)
   - Slots `32..35`: 4 bridge middle tiles (columns 9..10), `36..39` bridge left end (column 8), `40..43` bridge right end (column 11); all replaced with `BG_TILE_WATER` when the bridge is destroyed
   - Slots `44..75`: 32 HUD tiles (`hud_tiles.c`, including 2 dynamic VRAM slots `66..67` for the composited fuel needle, `!` for `MaxOut` and `P` for the player indicator)
+  - Slots `76..120`: 45 debug menu font tiles (`src/debug/debug_font.c`, `CFG_DEBUG` builds only); slots `121..127` are free
+- **Window map**: rows `0..3` = HUD (`WY_REG = 112`); rows `4..17` = debug menu, shown by moving the window to `WY_REG = 0` while the menu is open.
 - **`$8000` Sprite Tile Data (`SPRITES_8x8`)**:
   - Slots `0..20`: 21 sprite tiles for Jet (`8×16`), Missile (`8×8`), Plane (`8×8`), Heli0/1 (`8×8`), Ship (`16×8`), Fuel (`8×24`), House + Tree (`16×16`), and Explosions (`8×8`).
 - **BG Ring Buffer (`32 × 32` tilemap)**:
@@ -323,7 +394,7 @@ The Atari 2600 draws each object in one colour **per scanline**. The `original` 
 | 2 `PAL_ROAD` | road block rows `tr` 0..2, columns 0..7 and 12..19 | yellow line / grey asphalt / — / dark grey edge |
 | 3 `PAL_BRIDGE` | road block rows `tr` 0..2, columns 8..11 | river blue / olive / dark olive / brown |
 | 4 `PAL_HUD` | window rows 1–2 (fuel gauge) | yellow needle / grey / — / black |
-| 5 `PAL_HUD_TEXT` | window rows 0 and 3 (score, lives, logo) | — / grey / — / yellow |
+| 5 `PAL_HUD_TEXT` | window rows 0 and 3 (score, lives, logo) and the debug menu (rows 4..17) | — / grey / — / yellow |
 
 | Sprite palette | Object (`original`: colours 1 / 2 / 3) |
 |---|---|
@@ -351,8 +422,8 @@ River2027/
 ├── VERSION                     # game version (single source of truth)
 ├── CHANGELOG.md                # versioning rules + every change per release
 ├── docs/DEVLOG.md              # development log: stages, decisions, measurements, open items
-├── Makefile                    # make [THEME=...] / test / assets / check / clean
-├── Technical.md                # Development history and design notes (Stages 1-8)
+├── Makefile                    # make [THEME=...] [DEBUG=0] [CFG=...] / test / assets / check / clean
+├── Technical.md                # Development history and design notes (Stages 1-9)
 ├── .github/workflows/build.yml # CI: checks, tests, GBDK builds, profile, previews, releases, gh-pages
 ├── art/                        # EDIT GRAPHICS HERE (text pictures + colours)
 │   ├── hud.txt                 # digits, fuel gauge, logo, ! and P (all themes)
@@ -363,12 +434,17 @@ River2027/
 │   └── cute/                   # alternative theme (make THEME=cute)
 │       └── sprites.txt, background.txt, palettes.txt
 ├── src/
+│   ├── config.h                # ALL TUNABLE VALUES (CFG_*) with defaults and descriptions
 │   ├── main.c                  # GBDK init, ISRs, VRAM streaming, OAM, HUD, CGB attributes, perf counters
 │   ├── version.h               # GAME_VERSION_* (must match VERSION)
 │   ├── river_gen.h / .c        # Exact Atari 16-bit PRNG, island machine, spawning
 │   ├── river_map.h / .c        # PAT_TO_TILE[256] + river_build_tile_row()
 │   ├── game_logic.h / .c       # Physics, fuel, missiles, enemies, collisions, score, players
 │   ├── sound.h / .c            # APU sound effects
+│   ├── debug/                  # developer tools, left out by make DEBUG=0
+│   │   ├── cheats.h / .c       # cheat flags, autopilot, bank guard, slow motion, level warp (host-tested)
+│   │   ├── debug_menu.h / .c   # SELECT menu (GBDK window rows 4..17)
+│   │   └── debug_font.h / .c   # 5x7 menu font (BG tiles 76..120)
 │   └── assets/
 │       ├── bg_tiles.h, sprite_tiles.h, hud_tiles.h   # tile indices (shared)
 │       ├── palettes.h          # CGB palette slots (shared)
@@ -401,7 +477,7 @@ Hardware-independent module with zero Game Boy dependencies.
   - `is_island`, `is_road`, `is_bright_green`: Block mode flags.
   - `obj_type`, `obj_x` (`0..159`), `obj_dir` (`0` = right, `1` = left), `obj_size` (`1`, `2`, or `4` × 8 px).
 - **Key Functions**:
-  - `river_gen_init_new_game(RiverGenState *s)`: Sets `level = 1`, seeds `0x14, 0xA8`, calls `river_gen_restart_section()`.
+  - `river_gen_init_new_game(RiverGenState *s)`: Sets `level = 1`, seeds `CFG_SEED_LO, CFG_SEED_HI` (`0x14, 0xA8`), calls `river_gen_restart_section()`.
   - `river_gen_restart_section(RiverGenState *s)`: Restores PRNG from `random_lo_save/hi_save`, resets `section_block = 17`, `block_part = 1`, `pf1_pat_id = 12`, `pf_state = 0`.
   - `river_gen_on_player_crash(...)`: Implements Atari `LooseJet` section-boundary rollback using `Save2`.
   - `river_gen_next_block(RiverGenState *s, RiverBlock *out)`: Advances `block_part`/`section_block`, calls `next_random16()`, steps the 4-state island machine, picks `cur_pat_id`, and computes the spawned object + exact pixel X.
@@ -432,15 +508,18 @@ Maintains `GameState` (`slots[6]`, player/missile state, fuel, `score_digits[6]`
   - `MODE_GAME_OVER (255)`: Waits for `START` (`SELECT` toggles 1P/2P).
 - **Key Functions**:
   - `game_boot(GameState *g)`: Power-on title state.
-  - `game_init(GameState *g)`: Initializes a 3-life game for `num_players` players (`guided_missile = 1` by default).
+  - `game_init(GameState *g)`: Initializes a `CFG_START_LIVES`-life game for `num_players` players (`guided_missile = CFG_GUIDED_MISSILE`).
   - `game_step_frame(GameState *g, uint8_t joy, uint8_t prev_joy)`: Runs one 60 Hz tick:
-    1. `update_enemies()`: Updates `rng8`, activates ship/heli movement, animates rotors/explosions, moves planes (`1 px/frame` wrapping `0..159`), and moves active ships/helis (`1 px / 2 frames` bouncing off banks via `hits_playfield_row()`).
+    1. `update_enemies()`: Updates `rng8`, activates ship/heli movement, animates rotors/explosions, moves planes (`1 px/frame` wrapping `0..159`), and moves active ships/helis (`1 px / 2 frames` bouncing off banks via `game_hits_playfield_row()`).
     2. Handles mode state transitions (`GAME_OVER`, `INTRO_SCROLL`, `SCROLL_IN`, `EXPLODING` → `finish_explosion()`).
     3. Drains fuel (`-0x20` per frame; `2,048` frames ≈ 34.1 s full tank).
     4. `update_jet_physics()`: horizontal inertia (`CRISP_GB_CONTROLS`) and vertical `speed_y` (`64..254`, cruise `128`).
     5. `advance_scroll()`: Runs the 2-iteration `pos_y_lo` fractional accumulator, rebases `world_y` at `0xC000`, and spawns new blocks when `world_y + VIEWPORT_HEIGHT + 24 >= top_wy`.
     6. `update_missile()`: Moves or fires missile (`6 px/frame` upward).
-    7. `check_collisions()`: Jet vs. Playfield (`dy0/dym/dy1`), Missile vs. Entities & Playfield, and Jet vs. Entities (refueling `+2` `fuel_hi`/frame on `OBJ_FUEL`, crashing on enemies/bridge), only for blocks the jet or missile overlap.
+    7. `check_collisions()`: Jet vs. Playfield (`dy0/dym/dy1`), Missile vs. Entities & Playfield, and Jet vs. Entities (refueling `+2` `fuel_hi`/frame on `OBJ_FUEL`, crashing on enemies/bridge), only for blocks the jet or missile overlap. Hits go through `destroy_entity()` (score, sound, bridge flash).
+  - `game_respawn(GameState *g)`: restarts the current section (used by the debug level warp).
+  - `game_hits_playfield_row(b, y, x0, x1)`: bank / island test of one double-scanline (also used by the debug autopilot and bank guard).
+- **Debug hooks** (`CFG_DEBUG` builds): `GameState.cheats` (`CHEAT_GOD`, `CHEAT_INF_FUEL`, `CHEAT_INF_LIVES`, `CHEAT_FREEZE`, `CHEAT_RAPID_FIRE`) is read at the places marked `DEBUG HOOK`, and `GameState.pre_collision_hook` runs right before `check_collisions()`. Both are only set by `src/debug/cheats.c`; with `CFG_DEBUG 0` the checks compile to nothing.
 
 ---
 
@@ -453,6 +532,7 @@ Maintains `GameState` (`slots[6]`, player/missile state, fuel, `score_digits[6]`
 - **`prepare_fuel_gauge_needle()`**: Composites the 1-px fuel needle onto `needle_tile_top`/`needle_tile_bot` from `hud_tile_data`.
 - **`render_sprites()`**: Writes Jet, Missile, visible block entities and the two-copy bridge explosion straight into `shadow_OAM` (`PUT_SPR`) using `+8/+16` hardware OAM offsets, `S_FLIPX` mirroring, left/right tile swapping for 16-px mirrored sprites (`Ship`, `House`) and per-object CGB sprite palettes (house tiles: `HOUSE_PAL_*` from `theme.h`). Clears only `[spr .. prev_spr_count - 1]`.
 - **`lcd_hud_isr()` / `vbl_restore_isr()`**: `LYC = 112` hides sprites under the Window HUD; VBlank restores `SHOW_SPRITES`.
+- **Debug menu (`CFG_DEBUG`)**: raw joypad `pad` / `prev_pad` goes to `debug_menu_update()`; while it is open the game is paused (`hide_all_sprites()`, no lag frames counted). Otherwise `cheats_input()` filters the joypad and `cheats_step_due()` decides whether `game_step_frame()` runs (slow motion).
 - **`perf_*` globals**: frame/lag counters and per-iteration cost used by `tools/profile_rom.py`.
 - **`game_version_tag[]`**: `"RIVER RAID GB vX.Y.Z <theme>"` stored in ROM (shown by the web player's ROM check).
 
@@ -475,7 +555,7 @@ Maintains `GameState` (`slots[6]`, player/missile state, fuel, `score_digits[6]`
 | Channel | Use |
 |---|---|
 | CH1 | Missile "pew" (pitch sweep), bonus-life jingle |
-| CH2 | Refuel tone, low-fuel warning (`fuel_hi < 0x40`) |
+| CH2 | Refuel tone, low-fuel warning (`fuel_hi < CFG_LOW_FUEL_WARNING`, 0x40) |
 | CH4 | Engine hum (pitch follows `speed_y`), enemy / bridge / jet explosions |
 
 The Atari `DoSound` routine was not fully analysed; these are Game Boy-native approximations of the same events.
@@ -498,19 +578,16 @@ Rules worth knowing:
 - **Sprites**: colour 0 is transparent; objects are drawn facing right (the game mirrors them). Each object has one 3-colour palette (`SPAL_*`), the house picture has one per tile (`HOUSE_TILES`).
 - **Road / bridge**: the top tile row of the road block uses the section palette, rows 0..2 the road palette (columns 0..7, 12..19) and the bridge palette (columns 8..11) — see [4.5](#45-graphics--palettes). Colour 0 of the bridge palette must be the river colour (a shot bridge becomes water tiles).
 - **HUD**: keep the fuel gauge interior on rows 4..7 of the top and 0..5 of the bottom gauge tiles (the needle is drawn there by `prepare_fuel_gauge_needle()`).
-- **New tiles / bigger sprites**: add the index in the matching `src/assets/*.h`, draw it in every theme, and use it in `main.c` (`render_sprites()` / HUD code).
+- **New tiles / bigger sprites**: add the index in the matching `src/assets/*.h`, draw it in every theme, and use it in `main.c` (`render_sprites()` / HUD code). BG slots `121..127` are still free (`76..120` hold the debug font).
 
 ### 6.2 Tuning Controls & Gameplay Constants
 
-- **Atari vs. Crisp Controls** (`src/game_logic.c`):
-  - Set `#define CRISP_GB_CONTROLS 0` to restore Atari’s exact `dx_speed += 8` ramp-up, or `1` (default) for instant GB D-pad responsiveness.
-- **Default Missile Mode** (`src/game_logic.c` → `game_init`):
-  - Change `g->guided_missile = 1;` to `0` if you want straight shots by default.
-- **Fuel Burn & Refuel Speed** (`src/game_logic.c`):
-  - Drain rate: `0x20` subtracted from `fuel_lo` per frame (~34s full tank). Increase to `0x30` for harder fuel management.
-  - Refuel rate: `g->fuel_hi += 2` per frame while overlapping a fuel tank.
-- **Scoring & Bonus Lives** (`src/game_logic.c`):
-  - Edit `score_tens_for_obj()` (values are in units of 10 points) and `if (idx == 2 && carry > 0)` (bonus life every 10,000 points, capped at `9`).
+All of these are in [`src/config.h`](src/config.h) (see [Configuration](#configuration-srcconfigh)); no game code has to be edited:
+- **Atari vs. Crisp Controls**: `CFG_CRISP_CONTROLS 0` restores Atari’s exact `dx_speed += 8` ramp-up, `1` (default) gives instant GB D-pad responsiveness.
+- **Default Missile Mode**: `CFG_GUIDED_MISSILE 0` for straight shots by default.
+- **Fuel Burn & Refuel Speed**: `CFG_FUEL_DRAIN` (`0x20` per frame, ~34 s full tank; `0x30` for harder fuel management), `CFG_REFUEL_STEP` (`2` per frame over a depot).
+- **Scoring & Lives**: `CFG_SCORE_*` (units of 10 points), `CFG_START_LIVES`, `CFG_MAX_LIVES`. The bonus life every 10,000 points is the Atari rule in `add_score_tens()`.
+- **Speeds**: `CFG_SPEED_MIN` / `CRUISE` / `MAX` / `STEP`, `CFG_MISSILE_SPEED`.
 - **Jet Position / Viewport** (`src/game_logic.h`):
   - `VIEWPORT_HEIGHT` (`112`) and `JET_SCREEN_Y` (`92`) can be adjusted together (keep `VIEWPORT_HEIGHT` a multiple of 8 matching `WY_REG` and `LYC_REG`).
 
@@ -518,8 +595,8 @@ After any change run `make test`; CI also re-profiles the ROM and shows whether 
 
 ### 6.3 Changing PRNG Seeds or Difficulty Curves
 
-- **Starting Seed** (`src/river_gen.c` → `river_gen_init_new_game`):
-  - Change `0x14` and `0xA8` (must not both be `0x00`) to generate completely different river campaigns! (Host tests `[1]`, `[2]` and `[10]` assume the original seed.)
+- **Starting Seed** (`src/config.h`):
+  - Change `CFG_SEED_LO` / `CFG_SEED_HI` (`0x14` / `0xA8`, must not both be `0x00`) to generate completely different river campaigns! (Host tests `[1]`, `[2]`, `[10]` and `[11]` assume the original seed.)
 - **Enemy Mix & Straight/Winding Alternation** (`src/river_gen.c`):
   - `ENEMY_ID_TAB[8]` controls enemy ratios; `s->level >= 3` gates when planes appear; `s->level < 5` enables `valley_width = 6`; `s->level & 1` controls straight vs. winding sections.
 
@@ -540,3 +617,4 @@ All three are implemented (see [5.7](#57-soundh--c--sound-effects), [4.5](#45-gr
 4. **Browser caching**: GitHub Pages cannot send custom HTTP headers. The ROM, `versions.json` and the player scripts are always fetched with unique URLs / `no-store`; the `index.html` page itself may be served from cache for a few minutes after a deploy, but the ROM check on the page always shows the ROM that is really playing.
 5. **Release tags move**: `vX.Y.Z` and `pr-P` always point at the newest build of their line (the release is recreated by every build). To get an exact earlier build use the web player's version archive (`?build=<line>.build.<N>`) or the commit listed in the build history.
 6. **Resolved in 0.9.0**: 16-bit `world_y` wrap (now rebased), single bridge explosion sprite (now Atari-style two copies), 1-player only (now 1P/2P). See `CHANGELOG.md` and `docs/DEVLOG.md`.
+7. **Debug build is the default** (v0.13.0): SELECT opens the debug menu. Build with `make DEBUG=0` for the plain game with the Atari SELECT functions.
