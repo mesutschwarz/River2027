@@ -130,6 +130,33 @@ v0.10.0 is now listed in the web player's version archive without a release,
 and the back-fill fills the release once Mesut creates it by hand (one time,
 on github.com: release `v0.10.0`, target `c767b2c`).
 
+## v0.13.0 - 2026-12-05 - developer tools: config file and debug menu
+
+Mesut asked for developer-focused tools: one file with every tunable value
+and its default, and a SELECT debug menu with info and cheats - above all a
+mode where the jet cannot die, stays inside the river and flies itself, to
+watch it on autopilot. Debug code had to stay out of the game mechanics.
+
+- `src/config.h` collects all values (`CFG_*`) with descriptions; the game
+  code uses them instead of literal numbers. Defaults unchanged, so all
+  Atari golden tests still pass.
+- `src/debug/` holds everything else: `cheats.c` (rules, autopilot, warp -
+  host-testable) and `debug_menu.c` (GBDK user interface, own 5x7 font).
+  `game_logic.c` only reads `GameState.cheats` at six places marked
+  `DEBUG HOOK` and calls one hook before the collision checks.
+  `make DEBUG=0` removes all of it.
+- Measured on the host (test `[11]`): **WATCH MODE** starts the game from
+  the title by itself and flies 60,000 frames (about 17 minutes) up to
+  level 48 with 0 deaths. Autopilot + bank guard **without** god mode
+  reaches level 11 in 30,000 frames (it still dies to enemies and runs dry
+  now and then). The level warp produces exactly the generator state of
+  flying there (level 2 starts with the golden house x=124).
+- Menu frames are not counted as lag frames; the CI profiler never presses
+  SELECT, so the performance numbers stay comparable.
+- Pushed to `main` in 8 commits (the tool can only send a few files per
+  commit); only the last one passes `make check`, the CI runs of the
+  earlier parts stop there and publish nothing.
+
 ---
 
 ## Open items
@@ -141,6 +168,9 @@ on github.com: release `v0.10.0`, target `c767b2c`).
 - Check the facing of the enemy jet and the tanker against the Atari version.
 - Sound is a Game Boy approximation; a register-level port of the Atari
   `DoSound` routine is still open.
-- Profiler coverage of later levels (the scripted player dies early).
+- Profiler coverage of later levels (the scripted player dies early) - the
+  0.13.0 watch mode could drive a later-level profile run.
+- Debug menu: try on hardware / binjgb (font readability on DMG, CGB
+  colours, Tab key in the browser).
 - v0.10.0 release: Mesut creates release `v0.10.0` (target `c767b2c`) once on
   github.com; the next `main` build adds the files (0.12.4).

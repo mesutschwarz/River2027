@@ -39,6 +39,86 @@ Every code change, fixed problem and new feature must get an entry
     branch, listed under "All versions" on the player page (one row per
     line, earlier builds expandable).
 
+## [0.13.0] - 2026-12-05
+
+Developer tools: one configuration file for every tunable value, and an
+in-game debug menu on SELECT with cheats, an autopilot and a level warp.
+All debug code lives in `src/debug/`; the game rules in `game_logic.c` only
+got a few marked `DEBUG HOOK` checks that are compiled out with `make DEBUG=0`.
+
+### Added
+- `src/config.h`: all game settings with their defaults and a description
+  (controls, jet start x, speeds, missile speed, fuel drain / refuel /
+  low-fuel warning, start / maximum lives, score per object, level seed,
+  bridge flash length, debug switches, autopilot and bank-guard tuning).
+  Values marked `[ATARI]` are the original Atari 2600 values. Every value can
+  also be overridden at build time: `make CFG="-DCFG_START_LIVES=5"`.
+- Debug menu (`src/debug/debug_menu.c`), opened with **SELECT** (web player:
+  **Tab**). Pauses the game, mutes the sound, hides the sprites and shows
+  the menu under the live HUD. Info lines: version, level, section block,
+  lag frames since power-on. Items (UP / DOWN choose, LEFT / RIGHT / A
+  change, B / SELECT / START close):
+  - `GOD MODE`: the jet cannot die. Enemies, fuel depots and bridges it
+    touches explode and score like a missile hit; banks, islands and an empty
+    tank are harmless.
+  - `BANK GUARD`: banks and islands push the jet back into the water (up to
+    `CFG_BANK_GUARD_RANGE` = 12 px per frame, river-centre side first, so at
+    an island fork it keeps to one channel).
+  - `AUTOPILOT`: flies by itself. Steers to the middle of the free water
+    `CFG_AUTOPILOT_LOOKAHEAD` (20) lines ahead, picks a channel at islands,
+    heads for fuel depots below `CFG_AUTOPILOT_FUEL_SEEK` (0x90), keeps
+    firing, takes off, and presses START on the title / game-over screen.
+    Without god mode it also slows down and side-steps enemies closer than
+    `CFG_AUTOPILOT_DODGE` (40) lines. A D-pad direction from the player
+    overrides its steering for that frame.
+  - `INF FUEL` (tank stays full), `INF LIVES` (respawns cost no jet; with 0
+    jets left the game goes on), `FREEZE FOES` (ships, helicopters and planes
+    stop), `RAPID FIRE` (missile flies at `CFG_RAPID_MISSILE_SPEED` = 12 px
+    per frame instead of 6, i.e. twice the shots), `SLOW MOTION` (OFF / 1/2 /
+    1/4 speed).
+  - `WARP LEVEL < nn >`: LEFT / RIGHT choose 1..48, A restarts at the start
+    of that level (score and jets kept, the warp costs no jet; on the title
+    or game-over screen a new game starts there).
+  - `MISSILE GUIDED / STRAIGHT` and `PLAYERS 1P / 2P` (the old SELECT
+    functions; players only between games).
+  - `WATCH MODE`: one switch for god mode + bank guard + autopilot +
+    infinite fuel + infinite lives - the jet flies through the levels on its
+    own.
+- `src/debug/cheats.c/.h`: cheat flags, autopilot, bank guard, slow motion,
+  level warp. No GBDK calls, so the host tests run it unchanged.
+- `src/debug/debug_font.c/.h`: original 5x7 font (space, 0-9, A-Z,
+  `< > - . : / + =`), 45 tiles at BG slots 76..120, expanded from 1 bpp at
+  boot in the HUD text colours.
+- `make DEBUG=0`: release build without the menu and without any debug code
+  (SELECT then works as before: 1P / 2P on the title, guided / straight
+  missile in flight). Default is `DEBUG=1`, also for the web player.
+- Host test `[11]`: watch mode from the title screen for 60,000 frames
+  (reaches level 48, 0 deaths), guarded autopilot with infinite lives and no
+  god mode (reaches level 11), warp to level 2 identical to the golden level
+  2 start (house x=124) and to every level 1..48, infinite fuel, god mode
+  on an empty tank, freeze, rapid fire, slow motion, SELECT filtered.
+- `make test` also syntax-checks `src/debug/` and a `DEBUG=0` build.
+
+### Changed
+- **SELECT opens the debug menu** in the default build; the 1P / 2P and
+  missile-mode toggles moved into the menu (`make DEBUG=0` restores the
+  Atari SELECT behaviour). The game logic still handles SELECT itself, so
+  host tests `[7]` / `[8]` are unchanged.
+- Hard-coded values in `game_logic.c`, `river_gen.c` and `sound.c` now come
+  from `src/config.h` (same defaults, all tests unchanged).
+- `game_logic.c`: missile-hit code moved into `destroy_entity()` (shared
+  with god-mode ramming); `hits_playfield_row()` is public as
+  `game_hits_playfield_row()`; new `game_respawn()`; `GameState` got
+  `cheats` and `pre_collision_hook` (both 0 in normal play).
+- `main.c`: raw joypad (`prev_pad`, menu) separated from the game's joypad
+  (`prev_joy`, after `cheats_input()`); menu frames are not counted as lag
+  frames.
+- Web player: SELECT row of the key table explains the menu.
+- README (debug menu, configuration, tests, VRAM / window layout, directory
+  tree) and `Technical.md` (new Stage 9 section) updated.
+- Pushed to `main` in 8 commits; only the last one passes `make check`, the
+  CI runs of the earlier parts stop at the version check and publish nothing.
+
 ## [0.12.4] - 2026-12-04
 
 Back-fill of v0.10.0, step 3: the real cause.
