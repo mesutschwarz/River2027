@@ -22,6 +22,11 @@
 /* Graphics theme (CGB palettes, house/tree palettes, THEME_NAME): generated
  * src/assets/<theme>/theme.h, found through -Isrc/assets/$(THEME). */
 #include "theme.h"
+#if CFG_DEBUG
+/* Developer tools (SELECT menu, cheats): src/debug/, build with make DEBUG=0 to drop them */
+#include "debug/cheats.h"
+#include "debug/debug_menu.h"
+#endif
 
 /* Version tag stored in ROM (find it with a hex viewer / `strings`) */
 const char game_version_tag[] = "RIVER RAID GB v" GAME_VERSION_STRING " " THEME_NAME;
@@ -480,6 +485,22 @@ static void render_sprites(void)
     prev_spr_count = spr;
 }
 
+#if CFG_DEBUG
+/* Debug menu open: clears every sprite (shadow_OAM y = 0). */
+static void hide_all_sprites(void)
+{
+    uint8_t k;
+
+    oam = &shadow_OAM[0];
+    for (k = 0; k < prev_spr_count; k++)
+    {
+        oam->y = 0;
+        oam++;
+    }
+    prev_spr_count = 0;
+}
+#endif
+
 static void update_bridge_flash(void)
 {
     uint8_t flash = (uint8_t)(game.bridge_flash & 1);
@@ -508,8 +529,12 @@ static void vbl_restore_isr(void)
 
 void main(void)
 {
-    uint8_t prev_joy = 0;
+    uint8_t prev_joy = 0; /* joypad seen by the game last frame (after cheats_input) */
     uint8_t joy;
+#if CFG_DEBUG
+    uint8_t pad;          /* raw joypad */
+    uint8_t prev_pad = 0; /* raw joypad last frame (debug menu edges) */
+#endif
     uint8_t ly;
     uint8_t vram_used;
     uint16_t now;
@@ -537,6 +562,9 @@ void main(void)
     set_bkg_data(BG_TILE_VRAM_OFFSET, BG_TILE_COUNT, bg_tile_data);
     set_bkg_data(HUD_TILE_VRAM_OFFSET, HUD_TILE_COUNT, hud_tile_data);
     set_sprite_data(0, SPRITE_TILE_COUNT, sprite_tile_data);
+#if CFG_DEBUG
+    debug_menu_init(is_cgb);
+#endif
 
     WX_REG = 7;
     WY_REG = VIEWPORT_HEIGHT;
@@ -561,6 +589,9 @@ void main(void)
     enable_interrupts();
 
     game_boot(&game);
+#if CFG_DEBUG
+    cheats_init(&game);
+#endif
     prepare_hud_buffers();
     flush_hud_vblank();
     draw_all_slots_lcd_off();
@@ -580,9 +611,37 @@ void main(void)
     while (1)
     {
         /* ---------- Phase A: active display ---------- */
+#if CFG_DEBUG
+        pad = joypad();
+        if (debug_menu_update(&game, pad, prev_pad))
+        {
+            /* Debug menu open: game paused, sprites hidden, no streaming.
+             * Held buttons must not reach the game as new presses when the
+             * menu closes, hence prev_joy = pad. Not counted as lag. */
+            prev_pad = pad;
+            prev_joy = (uint8_t)(pad & (uint8_t)~J_SELECT);
+            hide_all_sprites();
+            game.bridge_flash = 0;
+            vsync();
+            update_bridge_flash();
+            last_sys = sys_time;
+            t0_sys = sys_time;
+            t0_line = frame_line(LY_REG);
+            ctx = 0;
+            continue;
+        }
+        prev_pad = pad;
+        joy = cheats_input(&game, pad);
+        if (cheats_step_due()) /* slow motion skips game frames */
+        {
+            game_step_frame(&game, joy, prev_joy);
+            prev_joy = joy;
+        }
+#else
         joy = joypad();
         game_step_frame(&game, joy, prev_joy);
         prev_joy = joy;
+#endif
 
         if (game.new_block_pending)
         {
