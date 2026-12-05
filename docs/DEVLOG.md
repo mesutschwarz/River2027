@@ -8,7 +8,7 @@ this log is the readable "how we got here". Every release gets an entry here
 Where to find a build of any stage:
 - **GitHub releases**: one release per version (`vX.Y.Z`, builds of `main`)
   and one pre-release per pull request (`pr-P`), always holding the newest
-  build (both ROMs, debug symbols, graphics previews, the web player, the
+  build (ROM, debug symbols, graphics previews, the web player, the
   changelog) plus a build history table of every build of that line.
 - **Web player, "All versions"** at the bottom of
   https://mesutschwarz.github.io/River2027/ - every single build, playable in
@@ -156,6 +156,16 @@ watch it on autopilot. Debug code had to stay out of the game mechanics.
 - Pushed to `main` in 8 commits (the tool can only send a few files per
   commit); only the last one passes `make check`, the CI runs of the
   earlier parts stop there and publish nothing.
+
+## v0.14.0 - 2026-12-05 - cute theme out of CI
+
+Mesut: keep the cute sources, but take them out of build and release.
+CI now builds, profiles, previews, releases and publishes only the
+original theme. The cute art stays in `art/cute/`, its generated files are
+still checked by `make check` / `make test`, and `make THEME=cute` still
+builds it locally. Releases and archived builds up to v0.13.0 keep their
+cute ROMs (playable with `?theme=cute` from "All versions"). Pushed in 4
+commits; only the last one passes `make check` and is published.
 
 ---
 

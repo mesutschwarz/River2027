@@ -39,6 +39,38 @@ Every code change, fixed problem and new feature must get an entry
     branch, listed under "All versions" on the player page (one row per
     line, earlier builds expandable).
 
+## [0.14.0] - 2026-12-05
+
+The `cute` graphics theme leaves the build and release pipeline. Its
+sources stay in the repository and still build locally.
+
+### Changed
+- CI (`.github/workflows/build.yml`) builds only `river_raid.gb` (original
+  theme); `river_raid_cute.gb` is no longer built, profiled, previewed or
+  copied into the web player.
+- `make check` / `gen_assets.py --check` still verify the generated assets of
+  **every** theme, and `make test` still syntax-checks the cute assets, so the
+  cute sources stay buildable (`make THEME=cute`).
+- Graphics preview in CI: `ci/assets-original.png` only.
+- `tools/ci_publish.sh`: releases carry only `river_raid-<tag>.gb`; the
+  version archive (`versions.json`) lists only the original ROM for new
+  builds; release notes no longer mention the cute ROM / `?theme=cute`;
+  back-fill of older versions builds only the original theme.
+- Web player: the "Graphics: Original / Cute" switch is gone. `?theme=cute`
+  still plays the cute ROM of archived builds up to v0.13.0 from the
+  "All versions" list (those files are kept on `gh-pages`).
+- PR comment: no cute play / preview links.
+- README: cute theme marked as local-only (themes table, CI steps, releases,
+  web player, known limitations).
+- Pushed to `main` in 4 commits; only the last one passes `make check` and
+  is published.
+
+### Unchanged
+- `art/cute/`, `src/assets/cute/`, `THEMES = original cute` in the
+  `Makefile`, `make THEME=cute`.
+- Earlier releases (v0.11.0 - v0.13.0) keep their `river_raid_cute-*.gb`
+  assets.
+
 ## [0.13.0] - 2026-12-05
 
 Developer tools: one configuration file for every tunable value, and an
