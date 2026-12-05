@@ -7,10 +7,10 @@ The primary goal of this project is **1:1 behavioral parity** with the original 
 **Current version:** see [`VERSION`](VERSION), [`CHANGELOG.md`](CHANGELOG.md) (every change, fix and feature) and [`docs/DEVLOG.md`](docs/DEVLOG.md) (the development story and open items).
 
 **Play in the browser** (binjgb WebAssembly emulator, built by CI; the ROM is always downloaded fresh, never from the browser cache):
-- Latest `main`: https://mesutschwarz.github.io/River2027/ (alternative graphics: `?theme=cute`)
+- Latest `main`: https://mesutschwarz.github.io/River2027/
 - Any earlier build: "All versions" at the bottom of that page, or `https://mesutschwarz.github.io/River2027/?build=<build id or version>`
 - Pull request previews: `https://mesutschwarz.github.io/River2027/preview/pr-<N>/`
-- Graphics previews of a build: `.../ci/assets-original.png`, `.../ci/assets-cute.png` (linked on the page)
+- Graphics preview of a build: `.../ci/assets-original.png` (linked on the page)
 
 **Download ROMs:** [GitHub releases](https://github.com/mesutschwarz/River2027/releases) - one release per version and one pre-release per pull request (newest build, both graphics themes, build history in the notes).
 
@@ -37,7 +37,7 @@ The primary goal of this project is **1:1 behavioral parity** with the original 
 - **1 or 2 Players**: Alternating 2-player mode like Atari `SwapPlayers` (per-player level, checkpoint, lives and score).
 - **Sound**: Engine hum, missile, explosions, refuel and low-fuel warning, bonus-life jingle (DMG APU).
 - **Atari 2600-Style Graphics** (default `original` theme): Game Boy sprites drawn in the style of the Atari version with Atari-like colour bands (yellow jet, tan/green/navy helicopter, red-and-white FUEL depot with see-through letters, white house with black roof, olive bridge with brown posts, grey road with yellow centre line), Atari river blue and green banks. Runs on the original DMG in 4 shades of grey.
-- **Alternative `cute` Graphics Theme**: shaded Game Boy-style artwork (`make THEME=cute`, or `?theme=cute` on the web page).
+- **Alternative `cute` Graphics Theme**: shaded Game Boy-style artwork, kept in the repo for local builds (`make THEME=cute`); not built or released by CI since v0.14.0.
 - **Locked 60 FPS**: lag frames are measured in CI (see [Frame-Timing Profiler](#frame-timing-profiler)).
 - **Atari-Style Window HUD**: Centered 6-digit score, boxed `E | 1/2 | F` fuel gauge with a 32-step sliding needle, lives counter, player indicator, and copyright footer.
 - **Editable Text Artwork**: All graphics and colours are text files in `art/`, converted to C by `tools/gen_assets.py`; no pixel data is hardcoded inside game logic.
@@ -138,7 +138,7 @@ export GBDK_HOME=/path/to/gbdk
 
 make clean
 make                # river_raid.gb       (original Atari 2600-style graphics)
-make THEME=cute     # river_raid_cute.gb  (alternative cute graphics)
+make THEME=cute     # river_raid_cute.gb  (alternative cute graphics, local builds only)
 make DEBUG=0        # release build without the SELECT debug menu / cheats
 make CFG="-DCFG_START_LIVES=5"   # override src/config.h values for one build
 make assets         # after editing art/...: regenerate src/assets/...
@@ -152,7 +152,7 @@ This produces the ROM in the project root, along with `.map` and `.noi` debug fi
 | Theme | Command | ROM | Look |
 |---|---|---|---|
 | `original` (default) | `make` | `river_raid.gb` | Atari 2600-style sprites and colours |
-| `cute` | `make THEME=cute` | `river_raid_cute.gb` | Shaded Game Boy-style redraw (v0.10.0) |
+| `cute` | `make THEME=cute` | `river_raid_cute.gb` | Shaded Game Boy-style redraw (v0.10.0); local builds only, not built / released by CI since v0.14.0 |
 
 A theme is a directory `art/<theme>/` with `sprites.txt`, `background.txt` and `palettes.txt`; the HUD (`art/hud.txt`) is shared. Game logic, tile indices and timing are identical in every theme. See [4.5](#45-graphics--palettes) and [6.1](#61-changing-graphics).
 
@@ -200,9 +200,9 @@ GitHub releases: **one release per line**, updated by every build of that line, 
 | builds of pull request `P` | `pr-P` | pre-release |
 | older versions from `tools/history.txt` | `vX.Y.Z` | release (back-fill, built once from its commit) |
 
-Each build replaces the release assets and moves the tag to its commit. Assets: `river_raid-<tag>.gb` (original theme), `river_raid_cute-<tag>.gb` (cute theme), `river_raid-<tag>-debug-symbols.zip`, `river_raid-<tag>-web-player.zip`, graphics previews, `CHANGELOG.md`, `DEVLOG.md`, `BUILD-INFO.txt`. The release notes contain a **build history** table that is carried over from build to build (build id with play link, version, commit, date, DMG/CGB lag frames), the CI frame-timing table of the newest build and the version's CHANGELOG section.
+Each build replaces the release assets and moves the tag to its commit. Assets: `river_raid-<tag>.gb` (original theme; releases up to v0.13.0 also have `river_raid_cute-<tag>.gb`), `river_raid-<tag>-debug-symbols.zip`, `river_raid-<tag>-web-player.zip`, graphics previews, `CHANGELOG.md`, `DEVLOG.md`, `BUILD-INFO.txt`. The release notes contain a **build history** table that is carried over from build to build (build id with play link, version, commit, date, DMG/CGB lag frames), the CI frame-timing table of the newest build and the version's CHANGELOG section.
 
-**Every** build is archived on the `gh-pages` branch (`builds/<line>.build.<N>/` + `versions.json`) and listed under **All versions** at the bottom of the web player: one row per line with its newest build, "+ N earlier builds" to unfold the rest. Each ROM can be played (`index.html?build=<build id or line>&theme=original|cute`) or downloaded. The player page also downloads the ROM itself and shows its version tag, size and SHA-256, so the build you are playing is always visible.
+**Every** build is archived on the `gh-pages` branch (`builds/<line>.build.<N>/` + `versions.json`) and listed under **All versions** at the bottom of the web player: one row per line with its newest build, "+ N earlier builds" to unfold the rest. Each ROM can be played (`index.html?build=<build id or line>`; `&theme=cute` for the cute ROM of builds up to v0.13.0) or downloaded. The player page also downloads the ROM itself and shows its version tag, size and SHA-256, so the build you are playing is always visible.
 
 ### Continuous Integration & Web Player
 
@@ -212,10 +212,10 @@ Each build replaces the release assets and moves the tag to its commit. Assets: 
 
 1. `make check` (version consistency, generated assets up to date, DEVLOG entry).
 2. `make test` (fails the build on any test failure).
-3. Downloads GBDK-2020 4.6.0 (SHA-256 verified, cached), builds `river_raid.gb` and `river_raid_cute.gb` and checks their version/theme tags.
+3. Downloads GBDK-2020 4.6.0 (SHA-256 verified, cached), builds `river_raid.gb` (original theme) and checks its version/theme tag.
 4. Profiles `river_raid.gb` with PyBoy (DMG + CGB) and reports lag frames and per-frame costs.
-5. Renders the graphics previews (`ci/assets-original.png`, `ci/assets-cute.png`).
-6. Builds the web player: `web/` + the [binjgb](https://github.com/binji/binjgb) WebAssembly emulator (pinned commit, `simple.js` patched by `tools/site.py` to load `play.html?rom=...` without the browser cache) + both ROMs + `CHANGELOG.txt` + `DEVLOG.txt`.
+5. Checks the generated assets of every theme and renders the graphics preview (`ci/assets-original.png`).
+6. Builds the web player: `web/` + the [binjgb](https://github.com/binji/binjgb) WebAssembly emulator (pinned commit, `simple.js` patched by `tools/site.py` to load `play.html?rom=...` without the browser cache) + the ROM + `CHANGELOG.txt` + `DEVLOG.txt`.
 7. Uploads everything as an artifact.
 8. `tools/ci_publish.sh`: updates the GitHub release of the line (see [Releases & Version Archive](#releases--version-archive)), back-fills older versions, and publishes to the `gh-pages` branch: `main` at the root, pull requests under `preview/pr-<N>/`, every build under `builds/<line>.build.<N>/` + `versions.json`.
 9. Writes a job summary and comments on the PR (with the pre-release link).
@@ -424,14 +424,14 @@ River2027/
 ├── docs/DEVLOG.md              # development log: stages, decisions, measurements, open items
 ├── Makefile                    # make [THEME=...] [DEBUG=0] [CFG=...] / test / assets / check / clean
 ├── Technical.md                # Development history and design notes (Stages 1-9)
-├── .github/workflows/build.yml # CI: checks, tests, GBDK builds, profile, previews, releases, gh-pages
+├── .github/workflows/build.yml # CI: checks, tests, GBDK build, profile, preview, releases, gh-pages
 ├── art/                        # EDIT GRAPHICS HERE (text pictures + colours)
 │   ├── hud.txt                 # digits, fuel gauge, logo, ! and P (all themes)
 │   ├── original/               # default theme: Atari 2600 look
 │   │   ├── sprites.txt
 │   │   ├── background.txt      # bank texture, road, bridge
 │   │   └── palettes.txt        # CGB colours, house tile palettes
-│   └── cute/                   # alternative theme (make THEME=cute)
+│   └── cute/                   # alternative theme (make THEME=cute, local builds only)
 │       └── sprites.txt, background.txt, palettes.txt
 ├── src/
 │   ├── config.h                # ALL TUNABLE VALUES (CFG_*) with defaults and descriptions
@@ -618,3 +618,4 @@ All three are implemented (see [5.7](#57-soundh--c--sound-effects), [4.5](#45-gr
 5. **Release tags move**: `vX.Y.Z` and `pr-P` always point at the newest build of their line (the release is recreated by every build). To get an exact earlier build use the web player's version archive (`?build=<line>.build.<N>`) or the commit listed in the build history.
 6. **Resolved in 0.9.0**: 16-bit `world_y` wrap (now rebased), single bridge explosion sprite (now Atari-style two copies), 1-player only (now 1P/2P). See `CHANGELOG.md` and `docs/DEVLOG.md`.
 7. **Debug build is the default** (v0.13.0): SELECT opens the debug menu. Build with `make DEBUG=0` for the plain game with the Atari SELECT functions.
+8. **`cute` theme is local only** (v0.14.0): its sources (`art/cute/`, `src/assets/cute/`) are kept, checked by `make check` / `make test` and build with `make THEME=cute`, but CI no longer builds, releases or publishes it. Archived builds up to v0.13.0 keep their cute ROMs in "All versions".
