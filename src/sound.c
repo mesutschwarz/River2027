@@ -18,7 +18,7 @@
 #include "sound.h"
 
 #define ENGINE_VOLUME 0x20 /* NR42: volume 2, no envelope */
-#define LOW_FUEL_LEVEL 0x40
+#define LOW_FUEL_LEVEL CFG_LOW_FUEL_WARNING /* config.h */
 
 static uint8_t engine_on;
 static uint8_t engine_nr43;

@@ -7,6 +7,7 @@
  * no // comments. Behaviour is bit-identical to the Stage 4 reference
  * generator (verified by test/test_runner.c golden values).
  */
+#include "config.h"
 #include "river_gen.h"
 
 static const uint8_t ENEMY_ID_TAB[8] = {
@@ -42,10 +43,10 @@ static void save_section(RiverGenState *s)
 void river_gen_init_new_game(RiverGenState *s)
 {
     s->level           = 1;
-    s->random_lo_save  = 0x14;
-    s->random_hi_save  = 0xA8;
-    s->random_lo_save2 = 0x14;
-    s->random_hi_save2 = 0xA8;
+    s->random_lo_save  = CFG_SEED_LO;
+    s->random_hi_save  = CFG_SEED_HI;
+    s->random_lo_save2 = CFG_SEED_LO;
+    s->random_hi_save2 = CFG_SEED_HI;
     river_gen_restart_section(s);
 }
 
