@@ -1,6 +1,29 @@
 {
  "builds": [
   {
+   "id": "v0.13.0.build.42",
+   "line": "v0.13.0",
+   "version": "0.13.0",
+   "lag": "DMG 0 / CGB 0",
+   "kind": "release",
+   "build": 42,
+   "pr": null,
+   "sha": "a4a94278b783a2051ac638bd209f0f85cd8df949",
+   "date": "2026-12-05T13:18:38Z",
+   "release_url": "https://github.com/mesutschwarz/River2027/releases/tag/v0.13.0",
+   "summary": "Developer tools: one configuration file for every tunable value, and an in-game debug menu on SELECT with cheats, an autopilot and a level warp. All debug code lives in `src/debug/`; the game rules in `game_logic.c` only got a few marked `DEBUG HOOK` checks that are compiled out with `make DEBUG=0`.",
+   "roms": [
+    {
+     "label": "original",
+     "file": "river_raid.gb"
+    },
+    {
+     "label": "cute",
+     "file": "river_raid_cute.gb"
+    }
+   ]
+  },
+  {
    "id": "v0.13.0.build.41",
    "line": "v0.13.0",
    "version": "0.13.0",
