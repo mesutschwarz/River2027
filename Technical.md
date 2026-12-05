@@ -8,7 +8,7 @@
 
 ## 1. Session Chronology & Completed Stages
 
-The project has already completed **8 engineering stages** with host-side C/Python verification against the 6502 source:
+The project has already completed **8 engineering stages** with host-side C/Python verification against the 6502 source (Stage 9 below was added later, see `CHANGELOG.md` / `docs/DEVLOG.md` for everything after Stage 8):
 
 1. **Stage 1 — PRNG & Section Checkpointing Extraction**
    - Identified and isolated the two distinct LFSRs (`NextRandom16` vs. 8-bit `random`).
@@ -41,10 +41,15 @@ The project has already completed **8 engineering stages** with host-side C/Pyth
    - Separated all 2bpp tile arrays into `src/assets/{bg_tiles,hud_tiles,sprite_tiles}.{h,c}` with symbolic tile IDs.
    - Replaced placeholder HUD gauge with exact `5×2` boxed `E | 1/2 | F` gauge from Atari `FuelTab0..4` + 32-step composited needle + 6-tile copyright from `Copyright0..5`.
    - Verified compilation of **all `.c` files** under `gcc -std=c89 -pedantic -Wall -Wextra -Werror` against a mock `<gb/gb.h>` and passed the `1,200`-frame simulation test (`level=2 world_y=1093 score=001310 lives=2`).
+9. **Stage 9 (v0.13.0) — Configuration File & Developer Tools** — see [section 6](#6-stage-9-v0130--configuration-file--developer-tools).
 
 ---
 
 ## 2. Current File Architecture & Module Contracts
+
+> Stage 8 snapshot. Current tree: `README.md` section 5.1. Since then:
+> `src/config.h` (all `CFG_*` settings), `src/sound.c`, `src/debug/`
+> (developer tools), generated assets per theme in `src/assets/<theme>/`.
 
 ```text
 river_raid_gb/
@@ -90,6 +95,7 @@ river_raid_gb/
      - `0x02`: `fuel_hi >> 3` changed (32-step needle moved).
      - `0x04`: `lives` changed.
    - `new_block_pending` / `full_redraw_needed` / `bridge_destroyed_flag`: IPC flags consumed by `main.c`.
+   - Stage 9: `cheats` (`CHEAT_*` bits) and `pre_collision_hook`, both `0` in normal play (see section 6).
 
 4. **`main.c` Hardware Loop & Timing Contract**
    - **Phase A (Active Scanlines `0..143`, before `wait_vbl_done()`)**:
@@ -124,10 +130,13 @@ river_raid_gb/
 5. **Palette & Tile Index Coupling**:
    - `BG_TILE_VRAM_OFFSET = 0`, `BG_TILE_COUNT = 36`.
    - `HUD_TILE_VRAM_OFFSET = 36`, `HUD_TILE_COUNT = 30` (slots `36..65`).
+   - (Current values: `BG_TILE_COUNT = 44`, HUD slots `44..75`, debug font `76..120` - see `README.md` 4.2.)
    - `HUD_GAUGE_DATA_OFFSET = (TILE_HUD_GAUGE_TOP - HUD_TILE_VRAM_OFFSET) * 16U`.
    - Fuel needle clears bits in both planes (`&= inv` -> color `0` white/yellow) over rows `4..7` of top tile and `0..5` of bottom tile. If user replaces `hud_tile_data` with a different palette scheme, update the needle bit-masking logic in `prepare_fuel_gauge_needle()` accordingly.
 6. **Mirrored 16-px Sprites (`Ship`, `House`)**:
    `render_sprites()` swaps left and right tile IDs when `flip == 1` (`S_FLIPX`), in addition to setting `S_FLIPX` on both 8×8 halves. Preserve this when editing 2×1 or 2×2 sprite assets.
+7. **Debug Code Stays Outside the Rules (Stage 9)**:
+   Cheats, autopilot and the menu live in `src/debug/`. `game_logic.c` may only *read* `GameState.cheats` (via `CHEAT(g, flag)`, compiled to `0` when `CFG_DEBUG` is `0`) at points marked `DEBUG HOOK`, and call `pre_collision_hook`. With all cheats off the simulation must stay bit-identical (host tests `[1]`-`[10]`).
 
 ---
 
@@ -159,6 +168,9 @@ When the user continues this project in AntiGravity, these are the exact next it
 5. **Atari Attract / Title Behavior & High-Score `!!!!!!` State**:
    - Atari caps score at `999,990` and triggers `MaxOut` (`!!!!!!` + Game Over); currently `add_score_tens()` clamps at `999,999` (`999990` if tens=0). Adjust if strict `MaxOut` Game Over is desired.
 
+> Status (v0.13.0): A was replaced by the editable `art/` pipeline; B, C1-C5
+> are implemented (v0.9.0 - v0.12.0). Open items: `docs/DEVLOG.md`.
+
 ---
 
 ## 5. Host-Side Verification Procedure (Without Emulator)
@@ -173,6 +185,8 @@ gcc -std=c89 -pedantic -Wall -Wextra -Werror \
   -o test/test_runner && ./test/test_runner
 ```
 
+(Today: `make test` - builds the runner, which `#include`s the sources, and syntax-checks `main.c`, `sound.c`, the assets of every theme, `src/debug/` and a `DEBUG=0` build.)
+
 Expected baseline invariant from initial seed `(0x14, 0xA8)`:
 
 - After `79` scroll-in frames (`0` input): `game_mode == 48`, `world_y == 158`, `lives == 3`, `level == 1`.
@@ -183,3 +197,46 @@ Expected baseline invariant from initial seed `(0x14, 0xA8)`:
   4. `sb=15 bp=1`: `HELI0  x= 66 (1x, dir=0)`
   5. `sb=14 bp=2`: `FUEL   x= 81 (1x, dir=0)`
 - First winding section (`level=2`) begins at `sb=16 bp=2` with `prev=12 -> cur=8` (`HOUSE x=124`), and contains islands at `sb=11..10` and `sb=6..4`.
+
+---
+
+## 6. Stage 9 (v0.13.0) — Configuration File & Developer Tools
+
+### 6.1 `src/config.h`
+
+- Every tunable value is a `CFG_*` define with its default, unit and a description; `[ATARI]` marks original Atari 2600 values. Each define is wrapped in `#ifndef`, so the build can override it: `make CFG="-DCFG_START_LIVES=5"`; `make DEBUG=0` sets `CFG_DEBUG=0`.
+- Included by `game_logic.h` (so by everything that uses `GameState`) and by `river_gen.c`.
+- Mapping of the former literals: `CRISP_GB_CONTROLS` -> `CFG_CRISP_CONTROLS`; `76` jet start x; speeds `64/128/254/2`; missile `6`; fuel drain `0x20`, refuel `2` (clamp `>= 256 - step`); lives `3` / cap `9`; score tens `10/6/3/50/8`; seed `0x14/0xA8`; bridge flash `23`; `LOW_FUEL_LEVEL` `0x40` (`sound.c`).
+- Speed checks were rewritten as `speed_y <= CFG_SPEED_MAX - CFG_SPEED_STEP` and `speed_y >= CFG_SPEED_MIN + CFG_SPEED_STEP`: identical to the old `<= 253` / `>= 65` for the even speeds that occur.
+
+### 6.2 Cheat hooks in `game_logic.c` (the only debug code in the rules)
+
+| Hook (`DEBUG HOOK` comment) | Cheat | Effect |
+|---|---|---|
+| fuel drain in `game_step_frame()` | `CHEAT_INF_FUEL` | no drain |
+| fuel drain, `fuel_hi == 0` | `CHEAT_GOD` | no death, glides on an empty tank |
+| jet vs. playfield in `check_collisions()` | `CHEAT_GOD` | ignored |
+| jet vs. entity in `check_collisions()` | `CHEAT_GOD` | `destroy_entity()` (score, sound, bridge flash, `section_end++` for bridges) instead of death |
+| enemy movement in `update_enemies()` | `CHEAT_FREEZE` | skipped (animations continue) |
+| `update_missile()` | `CHEAT_RAPID_FIRE` | step `CFG_RAPID_MISSILE_SPEED` (12) instead of `CFG_MISSILE_SPEED` (6); hit windows (enemy height + 7 px) stay larger than the step |
+| lives decrement on scroll-in, `finish_explosion()` | `CHEAT_INF_LIVES` | no decrement; `lives == 0` does not end the game |
+| before `check_collisions()` | `pre_collision_hook` | bank guard + fuel top-up (`cheats.c`) |
+
+`CHEAT(g, flag)` is `((g)->cheats & (flag))` with `CFG_DEBUG 1` and `0` otherwise; the hook call is inside `#if CFG_DEBUG`. New public helpers: `game_hits_playfield_row()` (was static `hits_playfield_row()`), `game_respawn()` (wraps `setup_section_spawn()`).
+
+### 6.3 `src/debug/cheats.c` (hardware-independent)
+
+- `cheats_input(g, joy)`: removes `J_SELECT` (menu key) and adds the autopilot's keys. The game logic still implements SELECT itself (tests `[7]`/`[8]`); in debug builds it simply never receives it.
+- **Bank guard** (`guard_hook`): `jet_hits_banks(g, x)` tests every double-scanline of the jet (`world_y + 19 .. +31`, stricter than the 3 samples of `check_collisions()`). On a hit it searches `x ± 1 .. CFG_BANK_GUARD_RANGE`, centre side first (`x > 76` -> left first); at an island the centre side is blocked, so the jet keeps its channel.
+- **Autopilot**: title / game over -> `START` when `frame_cnt & 0x20` (an edge every 64 frames); intro -> `A`; running -> target x = middle of the free span `CFG_AUTOPILOT_LOOKAHEAD` lines above the nose (`free_span()`: non-island `[4(4+w), 160-4(4+w))`, island: the side of `[16, 80-4w)` / `[80+4w, 144)` nearest to the jet). Low fuel: a depot inside that span. Without god mode, `autopilot_threat()` slows down (`J_DOWN`) for enemies / bridges within `CFG_AUTOPILOT_DODGE` lines and steers 10 px past enemies on the side with free water. Always holds `A` (the missile relaunches as soon as it is free).
+- **Slow motion**: `cheats_step_due()` lets 1 of `1 << cheats_slowmo` frames through; `main.c` keeps rendering and keeps `prev_joy` of the last stepped frame (no lost presses).
+- **Level warp**: `cheats_warp(g, level)` replays a fresh generator from the seed until `level` is reached; `save_section()` has then stored the random state of that section's first block in `random_*_save` (and the previous one in `save2`) exactly as in a real flight. Copies level + saves, sets `initial_spawn = 1` (no jet lost), `game_respawn()`. From the title / game over it calls `game_init()` first.
+- Measured (test `[11]`): watch mode 60,000 frames from the title -> level 48, 0 deaths; autopilot + bank guard + infinite lives without god mode, 30,000 frames -> level 11.
+
+### 6.4 `src/debug/debug_menu.c` (GBDK) and `main.c`
+
+- Window map rows `4..17` are unused by the game; the menu draws there and sets `WY_REG = 0` while open (HUD rows `0..3` stay visible at the top). Closing restores `WY_REG = VIEWPORT_HEIGHT`. CGB attributes of rows `4..17` (`PAL_HUD_TEXT`) are written once at boot.
+- Font: `debug_font.c`, 45 glyphs × 8 bytes (1 bpp), expanded at boot to 2 bpp tiles `76..120` (`plane0 = 0xFF`, `plane1 = glyph`: text colour 3 on colour 1). `#error` guards check the slot range.
+- Menu writes use `set_win_tiles()` outside VBlank (GBDK waits for VRAM access per byte); only while paused, so the game's VBlank budget is untouched.
+- `main.c`: `pad` / `prev_pad` (raw, menu edges) vs. `joy` / `prev_joy` (game, after `cheats_input()`). While the menu is open: `hide_all_sprites()` (shadow OAM `y = 0`), `bridge_flash = 0` (normal palette), `NR51 = 0` (mute), `vsync()`, perf timestamps reset (no lag frames counted), `prev_joy = pad & ~SELECT` (held keys are not new presses after closing).
+- `make DEBUG=0` drops `src/debug/*.c` from `SRCS` and compiles all hooks away; CI builds the default `DEBUG=1`. `tools/profile_rom.py` never presses SELECT.
