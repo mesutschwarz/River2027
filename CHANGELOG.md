@@ -39,6 +39,56 @@ Every code change, fixed problem and new feature must get an entry
     branch, listed under "All versions" on the player page (one row per
     line, earlier builds expandable).
 
+## [0.15.0] - 2026-12-06
+
+Developer tool: every level exported as a PNG map, browsable in the
+repository (`docs/levels/`). The ROM is unchanged.
+
+### Added
+- `tools/level_export/level_export.c`: host-only C89 program (never part of
+  the ROM). It compiles the game's own `src/river_gen.c`, `src/river_map.c`
+  and the generated graphics of a theme (`bg_tiles.c`, `sprite_tiles.c`,
+  `theme.h`) in with `#include`, replays the generator from the seed to the
+  requested level (same as the debug-menu level warp,
+  `river_gen_restart_section()`), and draws the level like `main.c`:
+  background tiles with the CGB palettes of `block_palette()` (road /
+  bridge columns), objects at their spawn position with the sprite tiles,
+  palettes, flips and offsets of `render_sprites()`. Output: PPM + one line
+  of statistics (blocks, island blocks, ships, helicopters, planes, fuel,
+  houses). Option `dmg` = DMG grey shades.
+- `tools/export_levels.py`: builds the helper with the host compiler
+  (`--cc`, default `$CC` / `cc`), runs it per level, writes
+  `docs/levels/level-NN.png` (PNG with Python's `zlib`, no Pillow needed),
+  `docs/levels/levels.json` (statistics, merged across runs) and the index
+  page `docs/levels/README.md` (table + every map). Options `--levels`
+  (`all`, `1`, `1-5,12`), `--theme`, `--scale` (default 2), `--dmg`,
+  `--out`.
+- `make levels [LEVELS=1] [SCALE=2] [THEME=original]`.
+- `make test`: strict C89 syntax check of the exporter.
+- `.github/workflows/levels.yml` ("Level maps"): renders the maps with
+  `make levels` and commits them to `docs/levels/` on `main` (commit message
+  `Level maps: ... [skip ci]`, so the ROM build does not run again). Which
+  levels: `docs/levels/LEVELS` (or the input of a manual run). Runs when the
+  level list, the exporter, the generator / tile mapper, `config.h` or the
+  graphics change. (The maps are made in CI because the tool that pushes
+  this repository can only send text files.)
+- `docs/levels/LEVELS` = `1`: first run renders only level 1 (33 blocks:
+  start road + 32 generated blocks up to the closing bridge, 320 x 2112 px
+  at scale 2) for Mesut to check; after approval it becomes `all`.
+
+### Image layout
+- Bottom = the starting road / bridge of the level, top = the bridge that
+  ends it (the jet flies upwards); 32 px per block, 160 px wide (x2).
+- Ships, helicopters and planes move during play; the map shows where they
+  appear.
+
+### Changed
+- README: "Level Maps" section, `make levels`, CI section, directory tree,
+  known limitation 9 (the exporter mirrors the drawing code of `main.c`);
+  the intro line no longer says "both graphics themes" (only the original
+  ROM is released since 0.14.0).
+- Pushed to `main` in 3 commits; only the last one passes `make check`.
+
 ## [0.14.0] - 2026-12-05
 
 The `cute` graphics theme leaves the build and release pipeline. Its
@@ -62,8 +112,6 @@ sources stay in the repository and still build locally.
 - PR comment: no cute play / preview links.
 - README: cute theme marked as local-only (themes table, CI steps, releases,
   web player, known limitations).
-- Pushed to `main` in 4 commits; only the last one passes `make check` and
-  is published.
 
 ### Unchanged
 - `art/cute/`, `src/assets/cute/`, `THEMES = original cute` in the
@@ -561,7 +609,7 @@ Stage 8 project described in `Technical.md`.
   above).
 
 ### Removed
-- Dead Stage 6/7 files `src/river_tiles.h` and `src/sprites.h` (replaced by
+- Dead Stage 6/7 files `src/river_tiles.h` and `src/sprite.h` (replaced by
   `src/assets/*` in Stage 8, no longer included anywhere).
 - Committed build outputs `river_raid.gb`, `river_raid.map`, `river_raid.noi` (now
   produced by CI) and `.DS_Store`.
