@@ -1,6 +1,25 @@
 {
  "builds": [
   {
+   "id": "v0.15.0.build.49",
+   "line": "v0.15.0",
+   "version": "0.15.0",
+   "lag": "DMG 0 / CGB 0",
+   "kind": "release",
+   "build": 49,
+   "pr": null,
+   "sha": "0a28dc641b4670ff238b153ab9bafdeb5cf54196",
+   "date": "2026-12-06T07:05:07Z",
+   "release_url": "https://github.com/mesutschwarz/River2027/releases/tag/v0.15.0",
+   "summary": "Developer tool: every level exported as a PNG map, browsable in the repository (`docs/levels/`). The ROM is unchanged.",
+   "roms": [
+    {
+     "label": "original",
+     "file": "river_raid.gb"
+    }
+   ]
+  },
+  {
    "id": "v0.14.0.build.46",
    "line": "v0.14.0",
    "version": "0.14.0",

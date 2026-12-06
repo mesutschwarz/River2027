@@ -13,6 +13,7 @@ Where to find a build of any stage:
 - **Web player, "All versions"** at the bottom of
   https://mesutschwarz.github.io/River2027/ - every single build, playable in
   the browser (`?build=<build id>` or `?build=<version / pr-P>`).
+- **Level maps**: `docs/levels/` - every level as a PNG (since v0.15.0).
 
 ---
 
@@ -164,8 +165,24 @@ CI now builds, profiles, previews, releases and publishes only the
 original theme. The cute art stays in `art/cute/`, its generated files are
 still checked by `make check` / `make test`, and `make THEME=cute` still
 builds it locally. Releases and archived builds up to v0.13.0 keep their
-cute ROMs (playable with `?theme=cute` from "All versions"). Pushed in 4
-commits; only the last one passes `make check` and is published.
+cute ROMs (playable with `?theme=cute` from "All versions").
+
+## v0.15.0 - 2026-12-06 - level maps as PNG
+
+Mesut asked for a separate tool that exports every level as one PNG,
+browsable in the repository. `tools/export_levels.py` (`make levels`)
+builds a small host program, `tools/level_export/level_export.c`, which
+`#include`s the game's own generator, tile mapper and generated graphics,
+so the maps are exactly what the ROM produces - nothing is re-implemented
+except the drawing that lives in `main.c` (GBDK-only). Maps go to
+`docs/levels/` with an index page (`docs/levels/README.md`) and
+`levels.json` statistics. A small workflow (`levels.yml`) renders them in
+CI and commits them to `main`; `docs/levels/LEVELS` says which levels.
+
+First run: level 1 only, for Mesut to check (33 blocks, 5 ships,
+8 helicopters, 8 fuel depots, 10 houses, no islands - odd levels are the
+straight river). After approval: all 48 levels (`docs/levels/LEVELS` =
+`all`). The ROM itself is unchanged in this version.
 
 ---
 
@@ -184,3 +201,4 @@ commits; only the last one passes `make check` and is published.
   colours, Tab key in the browser).
 - v0.10.0 release: Mesut creates release `v0.10.0` (target `c767b2c`) once on
   github.com; the next `main` build adds the files (0.12.4).
+- Level maps: Mesut approves level 1, then all 48 levels are exported.
