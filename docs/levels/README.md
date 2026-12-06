@@ -8,11 +8,55 @@ level generator and graphics - do not edit by hand.
 - Objects are drawn at their spawn position. Ships, helicopters and planes
   move during play; fuel depots and houses do not.
 - Each block is 32 px high (4 tile rows); width = the 160 px Game Boy screen.
+- Click a file name in the table to open the map.
 
 | Level | Map | Blocks | Island blocks | Ships | Helicopters | Planes | Fuel | Houses | Theme | Version |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | [level-01.png](level-01.png) | 33 | 0 | 5 | 8 | 0 | 8 | 10 | original | 0.15.0 |
-
-## Level 1
-
-![Level 1](level-01.png)
+| 1 | [level-01.png](level-01.png) | 33 | 0 | 5 | 8 | 0 | 8 | 10 | original | 0.15.1 |
+| 2 | [level-02.png](level-02.png) | 33 | 10 | 7 | 7 | 0 | 8 | 9 | original | 0.15.1 |
+| 3 | [level-03.png](level-03.png) | 33 | 0 | 8 | 7 | 2 | 8 | 6 | original | 0.15.1 |
+| 4 | [level-04.png](level-04.png) | 33 | 12 | 6 | 2 | 4 | 9 | 10 | original | 0.15.1 |
+| 5 | [level-05.png](level-05.png) | 33 | 0 | 4 | 15 | 3 | 3 | 6 | original | 0.15.1 |
+| 6 | [level-06.png](level-06.png) | 33 | 18 | 4 | 9 | 2 | 7 | 9 | original | 0.15.1 |
+| 7 | [level-07.png](level-07.png) | 33 | 0 | 9 | 10 | 2 | 3 | 7 | original | 0.15.1 |
+| 8 | [level-08.png](level-08.png) | 33 | 26 | 3 | 19 | 0 | 4 | 5 | original | 0.15.1 |
+| 9 | [level-09.png](level-09.png) | 33 | 0 | 4 | 8 | 1 | 10 | 8 | original | 0.15.1 |
+| 10 | [level-10.png](level-10.png) | 33 | 22 | 6 | 12 | 2 | 5 | 6 | original | 0.15.1 |
+| 11 | [level-11.png](level-11.png) | 33 | 0 | 7 | 8 | 3 | 5 | 8 | original | 0.15.1 |
+| 12 | [level-12.png](level-12.png) | 33 | 6 | 4 | 16 | 2 | 3 | 6 | original | 0.15.1 |
+| 13 | [level-13.png](level-13.png) | 33 | 0 | 7 | 4 | 2 | 11 | 7 | original | 0.15.1 |
+| 14 | [level-14.png](level-14.png) | 33 | 20 | 3 | 15 | 3 | 4 | 6 | original | 0.15.1 |
+| 15 | [level-15.png](level-15.png) | 33 | 0 | 8 | 10 | 1 | 5 | 7 | original | 0.15.1 |
+| 16 | [level-16.png](level-16.png) | 33 | 12 | 6 | 11 | 3 | 4 | 7 | original | 0.15.1 |
+| 17 | [level-17.png](level-17.png) | 33 | 0 | 9 | 7 | 1 | 4 | 10 | original | 0.15.1 |
+| 18 | [level-18.png](level-18.png) | 33 | 12 | 8 | 8 | 4 | 6 | 5 | original | 0.15.1 |
+| 19 | [level-19.png](level-19.png) | 33 | 0 | 8 | 12 | 3 | 2 | 6 | original | 0.15.1 |
+| 20 | [level-20.png](level-20.png) | 33 | 6 | 4 | 17 | 2 | 2 | 6 | original | 0.15.1 |
+| 21 | [level-21.png](level-21.png) | 33 | 0 | 8 | 7 | 3 | 6 | 7 | original | 0.15.1 |
+| 22 | [level-22.png](level-22.png) | 33 | 14 | 6 | 11 | 4 | 3 | 7 | original | 0.15.1 |
+| 23 | [level-23.png](level-23.png) | 33 | 0 | 5 | 9 | 1 | 9 | 7 | original | 0.15.1 |
+| 24 | [level-24.png](level-24.png) | 33 | 8 | 5 | 17 | 2 | 3 | 4 | original | 0.15.1 |
+| 25 | [level-25.png](level-25.png) | 33 | 0 | 12 | 10 | 2 | 3 | 4 | original | 0.15.1 |
+| 26 | [level-26.png](level-26.png) | 33 | 10 | 7 | 13 | 4 | 3 | 4 | original | 0.15.1 |
+| 27 | [level-27.png](level-27.png) | 33 | 0 | 5 | 8 | 3 | 6 | 9 | original | 0.15.1 |
+| 28 | [level-28.png](level-28.png) | 33 | 6 | 9 | 15 | 2 | 1 | 4 | original | 0.15.1 |
+| 29 | [level-29.png](level-29.png) | 33 | 0 | 8 | 14 | 1 | 2 | 6 | original | 0.15.1 |
+| 30 | [level-30.png](level-30.png) | 33 | 10 | 3 | 14 | 5 | 3 | 6 | original | 0.15.1 |
+| 31 | [level-31.png](level-31.png) | 33 | 0 | 9 | 12 | 2 | 3 | 5 | original | 0.15.1 |
+| 32 | [level-32.png](level-32.png) | 33 | 22 | 10 | 9 | 3 | 5 | 4 | original | 0.15.1 |
+| 33 | [level-33.png](level-33.png) | 33 | 0 | 8 | 10 | 5 | 4 | 4 | original | 0.15.1 |
+| 34 | [level-34.png](level-34.png) | 33 | 18 | 7 | 19 | 2 | 1 | 2 | original | 0.15.1 |
+| 35 | [level-35.png](level-35.png) | 33 | 0 | 7 | 16 | 3 | 1 | 4 | original | 0.15.1 |
+| 36 | [level-36.png](level-36.png) | 33 | 14 | 7 | 11 | 3 | 2 | 8 | original | 0.15.1 |
+| 37 | [level-37.png](level-37.png) | 33 | 0 | 9 | 14 | 3 | 3 | 2 | original | 0.15.1 |
+| 38 | [level-38.png](level-38.png) | 33 | 8 | 5 | 18 | 4 | 1 | 3 | original | 0.15.1 |
+| 39 | [level-39.png](level-39.png) | 33 | 0 | 6 | 14 | 2 | 2 | 7 | original | 0.15.1 |
+| 40 | [level-40.png](level-40.png) | 33 | 8 | 8 | 11 | 4 | 5 | 3 | original | 0.15.1 |
+| 41 | [level-41.png](level-41.png) | 33 | 0 | 13 | 13 | 1 | 2 | 2 | original | 0.15.1 |
+| 42 | [level-42.png](level-42.png) | 33 | 14 | 8 | 7 | 5 | 8 | 3 | original | 0.15.1 |
+| 43 | [level-43.png](level-43.png) | 33 | 0 | 14 | 10 | 3 | 1 | 3 | original | 0.15.1 |
+| 44 | [level-44.png](level-44.png) | 33 | 8 | 5 | 20 | 3 | 1 | 2 | original | 0.15.1 |
+| 45 | [level-45.png](level-45.png) | 33 | 0 | 11 | 8 | 5 | 3 | 4 | original | 0.15.1 |
+| 46 | [level-46.png](level-46.png) | 33 | 14 | 8 | 15 | 1 | 1 | 6 | original | 0.15.1 |
+| 47 | [level-47.png](level-47.png) | 33 | 0 | 6 | 16 | 2 | 4 | 3 | original | 0.15.1 |
+| 48 | [level-48.png](level-48.png) | 33 | 14 | 5 | 17 | 5 | 2 | 2 | original | 0.15.1 |
