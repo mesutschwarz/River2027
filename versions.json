@@ -1,6 +1,25 @@
 {
  "builds": [
   {
+   "id": "v0.15.1.build.50",
+   "line": "v0.15.1",
+   "version": "0.15.1",
+   "lag": "DMG 0 / CGB 0",
+   "kind": "release",
+   "build": 50,
+   "pr": null,
+   "sha": "0aad929a15b906fbd2a8419f4e5d64be34ace4c8",
+   "date": "2026-12-06T07:28:28Z",
+   "release_url": "https://github.com/mesutschwarz/River2027/releases/tag/v0.15.1",
+   "summary": "Level maps for all 48 levels. Tools only - the ROM is unchanged, so this is a revision (PATCH) bump.",
+   "roms": [
+    {
+     "label": "original",
+     "file": "river_raid.gb"
+    }
+   ]
+  },
+  {
    "id": "v0.15.0.build.49",
    "line": "v0.15.0",
    "version": "0.15.0",

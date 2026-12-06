@@ -11,7 +11,9 @@ Every code change, fixed problem and new feature must get an entry
   the newest heading below must match it (`make check` / CI enforce this).
   - **MINOR** goes up for every change set that adds or changes features,
     graphics or behaviour (one change set = one release section).
-  - **PATCH** goes up for bug-fix-only changes.
+  - **PATCH** ("revision") goes up for bug-fix-only changes and for
+    changes that do not affect the game itself (developer tools such as the
+    level map exporter, documentation, CI) - since 0.15.1.
   - **MAJOR** stays `0` until the game is declared feature-complete (1.0.0).
 - Every CI run also has a **build number** (GitHub Actions run number). The web
   player shows `vX.Y.Z build N - <commit>`, the artifact is named
@@ -38,6 +40,24 @@ Every code change, fixed problem and new feature must get an entry
     `builds/<line>.build.<N>/` and in `versions.json` on the `gh-pages`
     branch, listed under "All versions" on the player page (one row per
     line, earlier builds expandable).
+
+## [0.15.1] - 2026-12-06
+
+Level maps for all 48 levels. Tools only - the ROM is unchanged, so this is
+a revision (PATCH) bump.
+
+### Changed
+- `docs/levels/LEVELS`: `1` -> `all`. Mesut approved the level 1 map; the
+  Level maps workflow now renders `level-01.png` .. `level-48.png`.
+- `docs/levels/README.md` (written by `tools/export_levels.py`): only the
+  table, every file name links to its PNG; the maps are no longer embedded
+  one below the other.
+- Versioning rule: changes that do not affect the game (developer tools,
+  docs, CI) bump PATCH ("revision"), not MINOR.
+
+### Fixed
+- CHANGELOG 0.9.0 "Removed": file name `src/sprites.h` (0.15.0 push had
+  `src/sprite.h`).
 
 ## [0.15.0] - 2026-12-06
 
@@ -609,7 +629,7 @@ Stage 8 project described in `Technical.md`.
   above).
 
 ### Removed
-- Dead Stage 6/7 files `src/river_tiles.h` and `src/sprite.h` (replaced by
+- Dead Stage 6/7 files `src/river_tiles.h` and `src/sprites.h` (replaced by
   `src/assets/*` in Stage 8, no longer included anywhere).
 - Committed build outputs `river_raid.gb`, `river_raid.map`, `river_raid.noi` (now
   produced by CI) and `.DS_Store`.
