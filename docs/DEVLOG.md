@@ -184,6 +184,14 @@ First run: level 1 only, for Mesut to check (33 blocks, 5 ships,
 straight river). After approval: all 48 levels (`docs/levels/LEVELS` =
 `all`). The ROM itself is unchanged in this version.
 
+## v0.15.1 - 2026-12-06 - all 48 level maps
+
+Mesut approved the level 1 map. `docs/levels/LEVELS` is now `all`, so CI
+renders every level into `docs/levels/`. The index page lists the maps in
+a table with links instead of showing all 48 images. From now on, changes
+that do not touch the game (tools, docs, CI) only bump the revision
+(PATCH).
+
 ---
 
 ## Open items
@@ -201,4 +209,3 @@ straight river). After approval: all 48 levels (`docs/levels/LEVELS` =
   colours, Tab key in the browser).
 - v0.10.0 release: Mesut creates release `v0.10.0` (target `c767b2c`) once on
   github.com; the next `main` build adds the files (0.12.4).
-- Level maps: Mesut approves level 1, then all 48 levels are exported.

@@ -8,7 +8,7 @@ it for every requested level and writes:
   docs/levels/level-NN.png   one image per level (bottom = start road,
                              top = the bridge that ends the level)
   docs/levels/levels.json    statistics of every exported level
-  docs/levels/README.md      index page with all maps (browsable on GitHub)
+  docs/levels/README.md      index page: table of all maps with links (GitHub)
 
 Only the Python standard library is needed (zlib for PNG); a host C compiler
 is needed for the helper (CC / --cc, default "cc").
@@ -100,6 +100,7 @@ def write_index(out_dir, info):
         "- Objects are drawn at their spawn position. Ships, helicopters and planes",
         "  move during play; fuel depots and houses do not.",
         "- Each block is 32 px high (4 tile rows); width = the 160 px Game Boy screen.",
+        "- Click a file name in the table to open the map.",
         "",
         "| Level | Map | Blocks | Island blocks | Ships | Helicopters | Planes | Fuel | Houses | Theme | Version |",
         "|---|---|---|---|---|---|---|---|---|---|---|",
@@ -110,9 +111,6 @@ def write_index(out_dir, info):
             r["ships"], r["helicopters"], r["planes"], r["fuel"], r["houses"],
             r["theme"], r["version"]))
     lines.append("")
-    for r in rows:
-        lines += ["## Level %d" % r["level"], "",
-                  "![Level %d](%s)" % (r["level"], r["file"]), ""]
     with open(os.path.join(out_dir, "README.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
 
