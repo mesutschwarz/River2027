@@ -12,14 +12,14 @@ The primary goal of this project is **1:1 behavioral parity** with the original 
 - Pull request previews: `https://mesutschwarz.github.io/River2027/preview/pr-<N>/`
 - Graphics preview of a build: `.../ci/assets-original.png` (linked on the page)
 
-**Download ROMs:** [GitHub releases](https://github.com/mesutschwarz/River2027/releases) - one release per version and one pre-release per pull request (newest build, both graphics themes, build history in the notes).
+**Download ROMs:** [GitHub releases](https://github.com/mesutschwarz/River2027/releases) - one release per version and one pre-release per pull request (newest build, build history in the notes). **Level maps:** [docs/levels](docs/levels/README.md) - every level as a PNG.
 
 ---
 
 ## Table of Contents
 
 - [1. Project Overview & Controls](#1-project-overview--controls) (incl. [Debug Menu](#debug-menu-select), [Configuration](#configuration-srcconfigh))
-- [2. Building & Running](#2-building--running) (incl. [Graphics Themes](#graphics-themes), [Host Tests](#host-tests), [Versioning](#versioning), [Releases & Version Archive](#releases--version-archive), [CI & Web Player](#continuous-integration--web-player), [Profiler](#frame-timing-profiler))
+- [2. Building & Running](#2-building--running) (incl. [Graphics Themes](#graphics-themes), [Host Tests](#host-tests), [Level Maps](#level-maps), [Versioning](#versioning), [Releases & Version Archive](#releases--version-archive), [CI & Web Player](#continuous-integration--web-player), [Profiler](#frame-timing-profiler))
 - [3. How the Atari 2600 Version Works & How We Ported It](#3-how-the-atari-2600-version-works--how-we-ported-it)
 - [4. Game Boy Hardware Mapping & Performance Architecture](#4-game-boy-hardware-mapping--performance-architecture)
 - [5. Codebase Reference](#5-codebase-reference)
@@ -43,6 +43,7 @@ The primary goal of this project is **1:1 behavioral parity** with the original 
 - **Editable Text Artwork**: All graphics and colours are text files in `art/`, converted to C by `tools/gen_assets.py`; no pixel data is hardcoded inside game logic.
 - **Every build kept**: one GitHub release per version / pull request with a build history, and every single build playable in the web player's version list.
 - **Developer tools**: all tunable values in [`src/config.h`](src/config.h), and a [debug menu on SELECT](#debug-menu-select) with god mode, bank guard, autopilot, infinite fuel / lives, freeze, rapid fire, slow motion, level warp and a one-switch **watch mode** (`make DEBUG=0` builds without it).
+- **Level maps**: every level exported as a PNG by a separate tool ([Level Maps](#level-maps), browsable in [docs/levels](docs/levels/README.md)).
 
 ### Controls
 
@@ -143,6 +144,7 @@ make DEBUG=0        # release build without the SELECT debug menu / cheats
 make CFG="-DCFG_START_LIVES=5"   # override src/config.h values for one build
 make assets         # after editing art/...: regenerate src/assets/...
 make check          # version numbers consistent + generated assets up to date
+make levels         # level maps -> docs/levels/level-NN.png (host cc, no GBDK)
 ```
 
 This produces the ROM in the project root, along with `.map` and `.noi` debug files for BGB/Emulicious. Build outputs are not committed; CI builds them.
@@ -178,7 +180,23 @@ Compiles `test/test_runner.c` with the host `gcc` (strict C89, `-Werror`) agains
 | 10 | Autopilot (stay centred, keep firing) reaches level 2 |
 | 11 | Debug cheats (`src/debug/cheats.c`): watch mode 60,000 frames from the title (level 48, 0 deaths), guarded autopilot without god mode, warp = golden level 2 start and every level 1..48, infinite fuel / lives, god mode on an empty tank, freeze, rapid fire, slow motion, SELECT filter |
 
-Plus a strict C89 syntax check of `main.c`, `sound.c` and the generated assets of every theme, of `src/debug/`, and of a `DEBUG=0` build.
+Plus a strict C89 syntax check of `main.c`, `sound.c` and the generated assets of every theme, of `src/debug/`, of a `DEBUG=0` build, and of the level map exporter (`tools/level_export/`).
+
+### Level Maps
+
+Every level as one PNG, browsable in the repository: **[docs/levels](docs/levels/README.md)**.
+
+```bash
+make levels                     # all 48 levels
+make levels LEVELS=1            # one level (also LEVELS=1-5,12)
+make levels SCALE=3 THEME=cute  # pixel scale, graphics theme
+python3 tools/export_levels.py --levels 7 --dmg   # DMG grey shades
+```
+
+- `tools/level_export/level_export.c` is a host-only C89 program, independent of the ROM build. It `#include`s the game's own `src/river_gen.c`, `src/river_map.c` and the theme's generated `bg_tiles.c`, `sprite_tiles.c`, `theme.h`, so a map is exactly what the ROM generates; only the drawing of `main.c` (GBDK-only) is mirrored.
+- `tools/export_levels.py` builds it with the host compiler (`--cc`, default `$CC` / `cc`), writes `docs/levels/level-NN.png` (standard-library `zlib`, no Pillow), `levels.json` (blocks, island blocks, ships, helicopters, planes, fuel, houses) and the index page `docs/levels/README.md`.
+- CI: the **Level maps** workflow (`.github/workflows/levels.yml`) runs `make levels` for the levels listed in [`docs/levels/LEVELS`](docs/levels/LEVELS) and commits the result to `docs/levels/` on `main` (`[skip ci]`). It runs when that list, the exporter, the generator / tile mapper, `config.h` or the graphics change, or by hand (Actions → Level maps → Run workflow).
+- Layout: **bottom = start** (the starting road / bridge, as after a respawn or the debug-menu level warp), **top = the bridge that ends the level**; 32 px per block, 160 px wide, scale 2 by default. Objects are drawn at their spawn position (ships, helicopters and planes move during play).
 
 ### Versioning
 
@@ -219,6 +237,8 @@ Each build replaces the release assets and moves the tag to its commit. Assets: 
 7. Uploads everything as an artifact.
 8. `tools/ci_publish.sh`: updates the GitHub release of the line (see [Releases & Version Archive](#releases--version-archive)), back-fills older versions, and publishes to the `gh-pages` branch: `main` at the root, pull requests under `preview/pr-<N>/`, every build under `builds/<line>.build.<N>/` + `versions.json`.
 9. Writes a job summary and comments on the PR (with the pre-release link).
+
+`.github/workflows/levels.yml` (**Level maps**) renders the level maps into `docs/levels/` (see [Level Maps](#level-maps)).
 
 **One-time setup:** *Settings → Pages → Build and deployment → Deploy from a branch → `gh-pages` / `(root)`*. (GitHub Pages for private repositories requires a paid plan.)
 
@@ -422,9 +442,11 @@ River2027/
 ├── VERSION                     # game version (single source of truth)
 ├── CHANGELOG.md                # versioning rules + every change per release
 ├── docs/DEVLOG.md              # development log: stages, decisions, measurements, open items
-├── Makefile                    # make [THEME=...] [DEBUG=0] [CFG=...] / test / assets / check / clean
+├── docs/levels/                # GENERATED level maps (make levels): level-NN.png, levels.json, README.md index
+├── Makefile                    # make [THEME=...] [DEBUG=0] [CFG=...] / test / assets / check / levels / clean
 ├── Technical.md                # Development history and design notes (Stages 1-9)
-├── .github/workflows/build.yml # CI: checks, tests, GBDK build, profile, preview, releases, gh-pages
+├── .github/workflows/build.yml # CI: checks, tests, GBDK builds, profile, previews, releases, gh-pages
+├── .github/workflows/levels.yml # CI: level maps -> docs/levels/ on main (list in docs/levels/LEVELS)
 ├── art/                        # EDIT GRAPHICS HERE (text pictures + colours)
 │   ├── hud.txt                 # digits, fuel gauge, logo, ! and P (all themes)
 │   ├── original/               # default theme: Atari 2600 look
@@ -457,6 +479,8 @@ River2027/
 │   └── reference/              # Frozen Stage 8 generator and tile-row builder
 ├── tools/
 │   ├── gen_assets.py           # art/ -> src/assets/, --check, --preview-dir, --theme
+│   ├── export_levels.py        # make levels: level maps -> docs/levels/ (PNG + index)
+│   ├── level_export/level_export.c  # host helper: game generator + graphics -> one level image
 │   ├── check_version.py        # VERSION / version.h / CHANGELOG / DEVLOG consistency
 │   ├── profile_rom.py          # PyBoy frame-timing profiler
 │   ├── ci_publish.sh           # CI: one release per version / PR, back-fill, gh-pages + version archive
@@ -530,7 +554,7 @@ Maintains `GameState` (`slots[6]`, player/missile state, fuel, `score_digits[6]`
 - **`draw_all_slots_lcd_off()`**: Used on initial boot and respawn to safely write all 6 blocks (`24` rows) while `DISPLAY_OFF`.
 - **`clear_bridge_in_vram(block_wy)`**: Replaces columns `8..11` (`4×4` tiles) with `BG_TILE_WATER` when the bridge is destroyed.
 - **`prepare_fuel_gauge_needle()`**: Composites the 1-px fuel needle onto `needle_tile_top`/`needle_tile_bot` from `hud_tile_data`.
-- **`render_sprites()`**: Writes Jet, Missile, visible block entities and the two-copy bridge explosion straight into `shadow_OAM` (`PUT_SPR`) using `+8/+16` hardware OAM offsets, `S_FLIPX` mirroring, left/right tile swapping for 16-px mirrored sprites (`Ship`, `House`) and per-object CGB sprite palettes (house tiles: `HOUSE_PAL_*` from `theme.h`). Clears only `[spr .. prev_spr_count - 1]`.
+- **`render_sprites()`**: Writes Jet, Missile, visible block entities and the two-copy bridge explosion straight into `shadow_OAM` (`PUT_SPR`) using `+8/+16` hardware OAM offsets, `S_FLIPX` mirroring, left/right tile swapping for 16-px mirrored sprites (`Ship`, `House`) and per-object CGB sprite palettes (house tiles: `HOUSE_PAL_*` from `theme.h`). Clears only `[spr .. prev_spr_count - 1]`. (`tools/level_export/level_export.c` mirrors `block_palette()` and this function to draw the level maps; keep them in step.)
 - **`lcd_hud_isr()` / `vbl_restore_isr()`**: `LYC = 112` hides sprites under the Window HUD; VBlank restores `SHOW_SPRITES`.
 - **Debug menu (`CFG_DEBUG`)**: raw joypad `pad` / `prev_pad` goes to `debug_menu_update()`; while it is open the game is paused (`hide_all_sprites()`, no lag frames counted). Otherwise `cheats_input()` filters the joypad and `cheats_step_due()` decides whether `game_step_frame()` runs (slow motion).
 - **`perf_*` globals**: frame/lag counters and per-iteration cost used by `tools/profile_rom.py`.
@@ -596,7 +620,7 @@ After any change run `make test`; CI also re-profiles the ROM and shows whether 
 ### 6.3 Changing PRNG Seeds or Difficulty Curves
 
 - **Starting Seed** (`src/config.h`):
-  - Change `CFG_SEED_LO` / `CFG_SEED_HI` (`0x14` / `0xA8`, must not both be `0x00`) to generate completely different river campaigns! (Host tests `[1]`, `[2]`, `[10]` and `[11]` assume the original seed.)
+  - Change `CFG_SEED_LO` / `CFG_SEED_HI` (`0x14` / `0xA8`, must not both be `0x00`) to generate completely different river campaigns! (Host tests `[1]`, `[2]`, `[10]` and `[11]` assume the original seed.) The level maps in `docs/levels/` follow automatically (the Level maps workflow runs on `config.h` changes).
 - **Enemy Mix & Straight/Winding Alternation** (`src/river_gen.c`):
   - `ENEMY_ID_TAB[8]` controls enemy ratios; `s->level >= 3` gates when planes appear; `s->level < 5` enables `valley_width = 6`; `s->level & 1` controls straight vs. winding sections.
 
@@ -619,3 +643,4 @@ All three are implemented (see [5.7](#57-soundh--c--sound-effects), [4.5](#45-gr
 6. **Resolved in 0.9.0**: 16-bit `world_y` wrap (now rebased), single bridge explosion sprite (now Atari-style two copies), 1-player only (now 1P/2P). See `CHANGELOG.md` and `docs/DEVLOG.md`.
 7. **Debug build is the default** (v0.13.0): SELECT opens the debug menu. Build with `make DEBUG=0` for the plain game with the Atari SELECT functions.
 8. **`cute` theme is local only** (v0.14.0): its sources (`art/cute/`, `src/assets/cute/`) are kept, checked by `make check` / `make test` and build with `make THEME=cute`, but CI no longer builds, releases or publishes it. Archived builds up to v0.13.0 keep their cute ROMs in "All versions".
+9. **Level maps show spawn positions** (v0.15.0): `tools/level_export/level_export.c` mirrors the drawing code of `main.c`; when `render_sprites()` or `block_palette()` change, update it too. Moving enemies are drawn where they appear, not where they are when the jet arrives.
