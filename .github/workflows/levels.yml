@@ -1,0 +1,82 @@
+name: Level maps
+
+# Renders the level maps (tools/export_levels.py, `make levels`) and commits
+# them to docs/levels/ on main, so they can be browsed in the repository.
+#
+# Which levels: docs/levels/LEVELS ("1", "1-5,12" or "all"); a manual run
+# (Actions tab -> Level maps -> Run workflow) can override it.
+# Runs when the level list, the exporter or anything that changes a map
+# (generator, tile mapper, config, graphics) changes on main. The commit of
+# the maps carries [skip ci] and does not start the ROM build.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/levels/LEVELS"
+      - "tools/export_levels.py"
+      - "tools/level_export/**"
+      - "src/river_gen.c"
+      - "src/river_gen.h"
+      - "src/river_map.c"
+      - "src/river_map.h"
+      - "src/config.h"
+      - "src/assets/**"
+      - ".github/workflows/levels.yml"
+  workflow_dispatch:
+    inputs:
+      levels:
+        description: 'Levels to export ("all", "1", "1-5,12"); empty = docs/levels/LEVELS'
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: level-maps
+  cancel-in-progress: false
+
+jobs:
+  levels:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Export level maps
+        env:
+          INPUT_LEVELS: ${{ github.event.inputs.levels }}
+        run: |
+          LEVELS="$INPUT_LEVELS"
+          if [ -z "$LEVELS" ]; then LEVELS=$(tr -d ' \r\n' < docs/levels/LEVELS); fi
+          echo "LEVELS=$LEVELS" >> "$GITHUB_ENV"
+          make levels LEVELS="$LEVELS" HOSTCC=gcc
+
+      - name: Commit maps to main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/levels
+          if git diff --cached --quiet; then
+            echo "level maps unchanged"
+            exit 0
+          fi
+          git commit -m "Level maps: levels $LEVELS ($(cat VERSION)) [skip ci]"
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 5
+          done
+          exit 1
+
+      - name: Summary
+        if: always()
+        run: |
+          echo "### Level maps ($LEVELS)" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "https://github.com/${{ github.repository }}/tree/main/docs/levels" >> "$GITHUB_STEP_SUMMARY"

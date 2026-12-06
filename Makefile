@@ -7,6 +7,8 @@
 #   make test           host-side regression tests (gcc / clang, no GBDK needed)
 #   make assets         regenerate src/assets/... from art/... (python3)
 #   make check          version consistency + generated assets up to date (python3)
+#   make levels         export level maps to docs/levels/level-NN.png (host cc + python3)
+#   make levels LEVELS=1          only level 1 (also "1-5,12"); SCALE=, THEME=
 #   make clean          remove build outputs
 #
 # Graphics themes are the directories art/<theme>/ (see README "Graphics themes").
@@ -68,7 +70,10 @@ HDRS = $(wildcard src/*.h src/assets/*.h src/debug/*.h) $(THEME_DIR)/theme.h
 
 HOST_STRICT = -std=c89 -pedantic -Wall -Wextra -Werror
 
-.PHONY: all test assets check clean
+LEVELS ?= all
+SCALE ?= 2
+
+.PHONY: all test assets check levels clean
 
 all: $(PROJECT)
 
@@ -81,6 +86,10 @@ assets:
 check:
 	$(PYTHON) tools/check_version.py
 	$(PYTHON) tools/gen_assets.py --check
+
+# Level maps (developer tool, independent of the ROM build; see docs/levels/)
+levels:
+	$(PYTHON) tools/export_levels.py --levels $(LEVELS) --theme $(THEME) --scale $(SCALE) --cc "$(HOSTCC)"
 
 test: test/test_runner
 	./test/test_runner
@@ -95,6 +104,8 @@ test: test/test_runner
 	$(HOSTCC) $(HOST_STRICT) -Wno-main -fsyntax-only -DCFG_DEBUG=0 -Isrc -Itest -Isrc/assets/original \
 		src/main.c src/game_logic.c src/river_gen.c src/sound.c
 	@echo "DEBUG=0 build (no debug code): strict C89 syntax check OK"
+	$(HOSTCC) $(HOST_STRICT) -fsyntax-only -Isrc -Isrc/assets -Isrc/assets/original tools/level_export/level_export.c
+	@echo "tools/level_export (level map exporter): strict C89 syntax check OK"
 
 test/river_gen_ref.o: test/reference/river_gen_ref.c src/river_gen.h
 	$(HOSTCC) -std=c99 -O2 -Isrc -c $< -o $@ \
