@@ -1,0 +1,17 @@
+{
+  "1": {
+    "level": 1,
+    "blocks": 33,
+    "height": 1056,
+    "island_blocks": 0,
+    "ships": 5,
+    "helicopters": 8,
+    "planes": 0,
+    "fuel": 8,
+    "houses": 10,
+    "file": "level-01.png",
+    "theme": "original",
+    "version": "0.15.0",
+    "scale": 2
+  }
+}
